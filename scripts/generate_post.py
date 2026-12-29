@@ -661,23 +661,7 @@ def main(argv=None) -> int:
     parser.add_argument("--model", default=os.environ.get("ANTHROPIC_MODEL", DEFAULT_MODEL))
     args = parser.parse_args(argv)
 
-    raw_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    api_key = raw_key.strip()
-    print(
-        "[key-check]"
-        f" raw_len={len(raw_key)}"
-        f" stripped_len={len(api_key)}"
-        f" starts_sk_ant={api_key.startswith('sk-ant-')}"
-        f" starts_api03={api_key.startswith('sk-ant-api03-')}"
-        f" starts_oat={api_key.startswith('sk-ant-oat')}"
-        f" starts_openai={api_key.startswith('sk-proj-')}"
-        f" starts_gemini={api_key.startswith('AIza')}"
-        f" starts_api_word={api_key.lower().startswith('api')}"
-        f" has_eq={'=' in api_key}"
-        f" has_quote={(chr(34) in api_key) or (chr(39) in api_key)}"
-        f" has_ws={any(c.isspace() for c in api_key)}"
-        f" non_ascii={any(ord(c) > 127 for c in api_key)}"
-    )
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not api_key:
         print("[error] ANTHROPIC_API_KEY 환경 변수가 비어 있습니다. "
               "GitHub 저장소 Settings → Secrets and variables → Actions 에 ANTHROPIC_API_KEY 를 등록하세요.",
