@@ -3,6 +3,7 @@
 - **사이트 주소**: https://ishu4776-spec.github.io/ssang-cip/
 - **저장소**: https://github.com/ishu4776-spec/ssang-cip (Public · GitHub Pages 무료 호스팅)
 - **운영 방식**: 정적 사이트 + GitHub Actions가 하루 2번(KST 09:00 / 18:00) Claude Haiku로 글을 작성·자체 검토·발행
+- **배포**: GitHub Pages는 `gh-pages` 브랜치에서 배포됨. Actions 안에서 `scripts/build_site.py`가 끝날 때 변경분을 커밋해 `main`과 `gh-pages`에 함께 푸시하므로 새 글이 바로 라이브에 올라감 (로컬 실행 시에는 아무 것도 커밋하지 않음)
 
 ---
 
