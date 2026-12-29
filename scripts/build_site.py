@@ -11,7 +11,9 @@ data/posts.json 을 읽어 다음을 다시 만든다.
 from __future__ import annotations
 
 import html
+import os
 import re
+import subprocess
 import sys
 from datetime import datetime
 from email.utils import format_datetime
@@ -229,6 +231,40 @@ def apply_adsense() -> int:
     return changed
 
 
+def commit_and_push_if_ci() -> None:
+    """GitHub Actions에서만: 변경분을 커밋해 main·gh-pages 두 브랜치에 푸시한다.
+
+    GitHub Pages가 `gh-pages` 브랜치에서 배포되도록 자동 활성화된 저장소라서,
+    워크플로의 'Commit and push' 스텝이 main에만 푸시하면 새 글이 라이브에 안 올라간다.
+    그래서 빌드가 끝난 이 시점에 두 브랜치를 함께 갱신한다(그 뒤 워크플로 스텝은 변경이 없어 그대로 통과).
+    GITHUB_ACTIONS 환경변수가 없으면(로컬 실행) 아무 것도 하지 않는다.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    if not (ROOT / ".git").exists():
+        print("[publish] .git 폴더가 없어 git 푸시를 건너뜁니다.")
+        return
+
+    def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True, check=check)
+
+    git("add", "-A")
+    if git("diff", "--cached", "--quiet", check=False).returncode == 0:
+        print("[publish] 변경된 파일이 없어 커밋을 건너뜁니다.")
+        return
+    stamp = datetime.now(lib.KST).strftime("%Y-%m-%d %H:%M KST")
+    git("-c", "user.name=github-actions[bot]",
+        "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+        "commit", "-m", f"chore: auto post {stamp}")
+    sha = git("rev-parse", "--short", "HEAD").stdout.strip()
+    for branch in ("main", "gh-pages"):
+        res = git("push", "origin", f"HEAD:{branch}", check=False)
+        if res.returncode != 0:
+            print(f"[publish] git push origin HEAD:{branch} 실패: {res.stderr.strip()}", file=sys.stderr)
+            raise SystemExit(1)
+        print(f"[publish] {branch} 푸시 완료 ({sha})")
+
+
 def main() -> int:
     posts = lib.load_posts()
     write_blog_index(posts)
@@ -238,6 +274,7 @@ def main() -> int:
     write_feed(posts)
     ads = apply_adsense()
     print(f"[build_site] posts={len(posts)} blog=blog/index.html sitemap=sitemap.xml robots=robots.txt feed=feed.xml adsense_updated={ads}")
+    commit_and_push_if_ci()
     return 0
 
 
