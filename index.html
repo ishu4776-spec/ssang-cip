@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>차계산랩 — 2027 자동차세 연납·취득세·신차 할부 계산기</title>
+  <meta name="description" content="2027년 기준 자동차세 연납(1월 4.58%), 취득세(전기차·경차 감면 반영), 신차 할부 월 납입금을 바로 계산해 보세요. 법령 기준 무료 계산기와 자동차 세금 가이드.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://ishu4776-spec.github.io/ssang-cip/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="차계산랩">
+  <meta property="og:title" content="차계산랩 — 2027 자동차세 연납·취득세·신차 할부 계산기">
+  <meta property="og:description" content="2027년 기준 자동차세 연납, 취득세, 신차 할부 월 납입금을 바로 계산해 보세요.">
+  <meta property="og:url" content="https://ishu4776-spec.github.io/ssang-cip/">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="stylesheet" href="assets/style.css">
+  <script defer src="assets/calculators.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "차계산랩",
+    "url": "https://ishu4776-spec.github.io/ssang-cip/",
+    "inLanguage": "ko-KR",
+    "description": "2027년 기준 자동차세 연납, 취득세, 신차 할부 계산기와 자동차 세금 가이드"
+  }
+  </script>
+  <!-- ADSENSE_CODE_START --><!-- ADSENSE_CODE_END -->
+</head>
+<body>
+  <a class="skip-link" href="#calculators">본문으로 바로가기</a>
+
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html" aria-label="차계산랩 홈">
+        <span class="brand-mark" aria-hidden="true">차</span>
+        <span>차계산랩</span>
+      </a>
+      <nav class="site-nav" aria-label="주요 메뉴">
+        <a href="index.html#calculator" aria-current="page">계산기</a>
+        <a href="blog/index.html">가이드 블로그</a>
+        <a href="about.html">소개</a>
+        <a href="privacy.html">개인정보처리방침</a>
+        <a href="contact.html">문의</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="inner">
+        <p class="eyebrow">2027년 기준 · 무료 계산기</p>
+        <h1>자동차 세금, 3분 만에<br>계산 끝.</h1>
+        <p class="lead">2027년 자동차세 연납 공제액, 신차 취득세(경차·전기차·수소차 감면 반영), 신차 할부 월 납입금을 법령 기준으로 바로 계산해 보세요.</p>
+        <div class="hero-meta">
+          <span class="pill">국가법령정보센터 조문 기준</span>
+          <span class="pill">서버 저장 없음</span>
+          <span class="pill">가입 불필요</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <section class="section" id="calculator">
+        <div class="section-head">
+          <div>
+            <h2>계산기 3종</h2>
+            <p>값을 바꾸면 결과가 바로 갱신됩니다. 모든 결과는 참고용 추정치입니다.</p>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="계산기 선택">
+          <button class="tab" type="button" role="tab" id="tab-car-tax" data-tab="car-tax" aria-controls="car-tax" aria-selected="true">자동차세 연납</button>
+          <button class="tab" type="button" role="tab" id="tab-acquisition" data-tab="acquisition" aria-controls="acquisition" aria-selected="false" tabindex="-1">취득세</button>
+          <button class="tab" type="button" role="tab" id="tab-loan" data-tab="loan" aria-controls="loan" aria-selected="false" tabindex="-1">신차 할부</button>
+        </div>
+
+        <!-- 1. 자동차세 연납 계산기 -->
+        <article class="card calc-card" id="car-tax" role="tabpanel" aria-labelledby="tab-car-tax" data-panel="car-tax">
+          <div class="calc-grid">
+            <div>
+              <h3 style="margin:0 0 4px;font-size:21px;letter-spacing:-0.02em;">2027 자동차세 연납 계산기</h3>
+              <p style="margin:0 0 16px;color:var(--muted);font-size:14.5px;">비영업용 승용차 · 전기 승용차. 차령 경감과 지방교육세(30%)를 반영합니다.</p>
+              <div class="calc-form">
+                <div class="field">
+                  <label for="ct-vehicle">차량 유형</label>
+                  <select id="ct-vehicle">
+                    <option value="ice">비영업용 승용차 (배기량 기준)</option>
+                    <option value="ev">전기 승용차 (정액 100,000원)</option>
+                  </select>
+                </div>
+
+                <div class="field" id="ct-cc-field">
+                  <label for="ct-cc">배기량</label>
+                  <div class="input-wrap">
+                    <input id="ct-cc" type="number" inputmode="numeric" min="0" max="10000" step="1" value="1598" aria-describedby="ct-cc-hint">
+                    <span class="unit">cc</span>
+                  </div>
+                  <span class="hint" id="ct-cc-hint">1,000cc 이하 80원 · 1,600cc 이하 140원 · 1,600cc 초과 200원 (cc당)</span>
+                </div>
+
+                <div class="field" id="ct-reg-field">
+                  <span class="label">최초 등록 연·월 <span style="font-weight:500;color:var(--muted);">(차령 경감 계산용)</span></span>
+                  <div class="field-row">
+                    <select id="ct-reg-year" aria-label="최초 등록 연도">
+                      <option value="2005">2005년</option>
+                      <option value="2006">2006년</option>
+                      <option value="2007">2007년</option>
+                      <option value="2008">2008년</option>
+                      <option value="2009">2009년</option>
+                      <option value="2010">2010년</option>
+                      <option value="2011">2011년</option>
+                      <option value="2012">2012년</option>
+                      <option value="2013">2013년</option>
+                      <option value="2014">2014년</option>
+                      <option value="2015">2015년</option>
+                      <option value="2016">2016년</option>
+                      <option value="2017">2017년</option>
+                      <option value="2018">2018년</option>
+                      <option value="2019">2019년</option>
+                      <option value="2020">2020년</option>
+                      <option value="2021">2021년</option>
+                      <option value="2022">2022년</option>
+                      <option value="2023" selected>2023년</option>
+                      <option value="2024">2024년</option>
+                      <option value="2025">2025년</option>
+                      <option value="2026">2026년</option>
+                      <option value="2027">2027년</option>
+                    </select>
+                    <select id="ct-reg-month" aria-label="최초 등록 월">
+                      <option value="1">1월</option>
+                      <option value="2">2월</option>
+                      <option value="3" selected>3월</option>
+                      <option value="4">4월</option>
+                      <option value="5">5월</option>
+                      <option value="6">6월</option>
+                      <option value="7">7월</option>
+                      <option value="8">8월</option>
+                      <option value="9">9월</option>
+                      <option value="10">10월</option>
+                      <option value="11">11월</option>
+                      <option value="12">12월</option>
+                    </select>
+                  </div>
+                  <span class="hint">차령 3년차부터 매년 5%씩, 최대 50%(12년차) 경감. 7~12월 등록 차량은 1·2기분 차령이 다릅니다.</span>
+                </div>
+
+                <div class="field">
+                  <label for="ct-month">연납 시기 (2027년)</label>
+                  <select id="ct-month">
+                    <option value="1" selected>1월 (1.16 ~ 2.1) — 연세액 약 4.58% 공제</option>
+                    <option value="3">3월 (3.16 ~ 3.31) — 약 3.77% 공제</option>
+                    <option value="6">6월 (6.16 ~ 6.30) — 약 2.5% 공제</option>
+                    <option value="9">9월 (9.16 ~ 9.30) — 약 1.25% 공제</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="result" aria-live="polite">
+              <div class="result-main">
+                <span>최종 연납 납부액</span>
+                <strong class="accent" id="ct-payable">-</strong>
+              </div>
+              <dl class="result-rows">
+                <div><dt>정상 연세액 (자동차세 + 지방교육세)</dt><dd id="ct-annual-total">-</dd></div>
+                <div><dt>자동차세</dt><dd id="ct-annual-tax">-</dd></div>
+                <div><dt>지방교육세 (자동차세의 30%)</dt><dd id="ct-edu-tax">-</dd></div>
+                <div><dt>연납 공제액</dt><dd class="neg" id="ct-discount">-</dd></div>
+                <div><dt>연세액 대비 공제율</dt><dd id="ct-rate">-</dd></div>
+                <div><dt>신청·납부 기간</dt><dd id="ct-period">-</dd></div>
+              </dl>
+              <p class="result-note">
+                <strong id="ct-age-note"></strong><br>
+                공제액 = 남은 기간 세액 × 5% (지방세법 시행령 제125조 제6항, 10원 미만 절사). 2027년 1월 31일이 일요일이라 기한은 2월 1일(월)까지입니다.<br>
+                <strong>참고용 추정치 · 실제 고지액은 위택스(wetax.go.kr) 확인</strong> · 서울 등록 차량은 이택스·STAX.
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- 2. 취득세 계산기 -->
+        <article class="card calc-card" id="acquisition" role="tabpanel" aria-labelledby="tab-acquisition" data-panel="acquisition" hidden>
+          <div class="calc-grid">
+            <div>
+              <h3 style="margin:0 0 4px;font-size:21px;letter-spacing:-0.02em;">2027 취득세 계산기</h3>
+              <p style="margin:0 0 16px;color:var(--muted);font-size:14.5px;">취득세 본세와 지방교육세를 구분해 계산하고, 확인된 감면 한도를 반영합니다.</p>
+              <div class="calc-form">
+                <div class="field">
+                  <label for="aq-price">차량 가격</label>
+                  <div class="input-wrap">
+                    <input id="aq-price" type="number" inputmode="numeric" min="0" step="10000" value="30000000">
+                    <span class="unit">원</span>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="aq-mode">가격 기준</label>
+                  <select id="aq-mode">
+                    <option value="incl" selected>부가세 포함 판매가격 (출고가)</option>
+                    <option value="excl">부가세 제외 (과세표준 직접 입력)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="aq-type">차종</label>
+                  <select id="aq-type">
+                    <option value="passenger" selected>비영업용 승용차 — 7%</option>
+                    <option value="compact">경형 승용차 — 4%</option>
+                    <option value="commercial">비영업용 승합·화물차 — 5%</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="aq-eco">친환경차 구분</label>
+                  <select id="aq-eco">
+                    <option value="none" selected>일반 (해당 없음)</option>
+                    <option value="hybrid">하이브리드</option>
+                    <option value="ev">전기차</option>
+                    <option value="hydrogen">수소전기차</option>
+                  </select>
+                  <span class="hint">하이브리드 취득세 감면은 2024년 12월 31일 종료. 전기차는 2027년 90만원(국회 본회의 통과·공포 전), 수소차는 140만원(2027년 말까지) 한도입니다.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="result" aria-live="polite">
+              <div class="result-main">
+                <span>예상 납부액 (취득세 + 지방교육세)</span>
+                <strong class="accent" id="aq-payable">-</strong>
+              </div>
+              <dl class="result-rows">
+                <div><dt>과세표준 (부가세 제외)</dt><dd id="aq-base">-</dd></div>
+                <div><dt>취득세</dt><dd id="aq-acq">-</dd></div>
+                <div><dt>지방교육세 (별도)</dt><dd id="aq-edu">-</dd></div>
+                <div><dt>감면액</dt><dd class="neg" id="aq-reduction">-</dd></div>
+                <div><dt>감면 전 합계</dt><dd id="aq-before">-</dd></div>
+              </dl>
+              <p class="result-note">
+                <strong>적용 감면:</strong> <span id="aq-reduction-label">-</span><br>
+                <span id="aq-notes" hidden></span>
+                취득일부터 60일 이내 신고·납부(지방세법 제20조). 취득일은 계약일이 아니라 인도일과 잔금일 중 빠른 날입니다.<br>
+                <strong>참고용 추정치 · 실제 세액은 위택스·관할 구청 확인</strong>
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- 3. 신차 할부 계산기 -->
+        <article class="card calc-card" id="loan" role="tabpanel" aria-labelledby="tab-loan" data-panel="loan" hidden>
+          <div class="calc-grid">
+            <div>
+              <h3 style="margin:0 0 4px;font-size:21px;letter-spacing:-0.02em;">신차 할부 월 납입금 계산기</h3>
+              <p style="margin:0 0 16px;color:var(--muted);font-size:14.5px;">원리금균등 상환 기준. 선수금(보조금 포함)을 넣으면 대출원금이 줄어듭니다.</p>
+              <div class="calc-form">
+                <div class="field">
+                  <label for="ln-price">차량 가격</label>
+                  <div class="input-wrap">
+                    <input id="ln-price" type="number" inputmode="numeric" min="0" step="100000" value="30000000">
+                    <span class="unit">원</span>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="ln-down">선수금 · 보조금</label>
+                  <div class="input-wrap">
+                    <input id="ln-down" type="number" inputmode="numeric" min="0" step="100000" value="5000000">
+                    <span class="unit">원</span>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="ln-rate">연 금리</label>
+                    <div class="input-wrap">
+                      <input id="ln-rate" type="number" inputmode="decimal" min="0" max="30" step="0.1" value="5.0">
+                      <span class="unit">%</span>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="ln-months">할부 기간</label>
+                    <select id="ln-months">
+                      <option value="12">12개월</option>
+                      <option value="24">24개월</option>
+                      <option value="36">36개월</option>
+                      <option value="48">48개월</option>
+                      <option value="60" selected>60개월</option>
+                      <option value="72">72개월</option>
+                    </select>
+                  </div>
+                </div>
+                <p class="hint" style="margin:0;color:var(--muted);font-size:13px;">실제 금리는 은행·캐피탈·차량 가격과 신용도에 따라 달라집니다. 취득세·등록비·보험료는 별도입니다.</p>
+              </div>
+            </div>
+
+            <div class="result" aria-live="polite">
+              <div class="result-main">
+                <span>월 납입금 (원리금균등)</span>
+                <strong class="accent" id="ln-monthly">-</strong>
+              </div>
+              <dl class="result-rows">
+                <div><dt>대출원금 (차량가격 − 선수금)</dt><dd id="ln-principal">-</dd></div>
+                <div><dt>총 이자</dt><dd id="ln-interest">-</dd></div>
+                <div><dt>총 상환액 (원금 + 이자)</dt><dd id="ln-total">-</dd></div>
+                <div><dt>총 부담 (선수금 + 총 상환액)</dt><dd id="ln-outlay">-</dd></div>
+              </dl>
+              <div class="ratio" aria-hidden="true">
+                <div class="ratio-bar">
+                  <span class="p" id="ln-bar-principal" style="width:100%"></span>
+                  <span class="i" id="ln-bar-interest" style="width:0%"></span>
+                </div>
+                <div class="ratio-legend">
+                  <span><b id="ln-share-principal">-</b></span>
+                  <span><b id="ln-share-interest">-</b></span>
+                </div>
+              </div>
+              <p class="result-note">
+                월 납입금 = 원금 × 월이율 × (1+월이율)<sup>n</sup> ÷ ((1+월이율)<sup>n</sup> − 1).<br>
+                <strong>참고용 추정치 · 실제 금리·조건은 금융사 안내 확인</strong>
+              </p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section" id="latest">
+        <div class="section-head">
+          <div>
+            <h2>최신 가이드</h2>
+            <p>2027년 자동차 세금·금융을 법령 기준으로 정리한 글입니다.</p>
+          </div>
+          <a class="btn ghost" href="blog/index.html">전체 글 보기 →</a>
+        </div>
+        <div class="post-grid" id="latest-posts">
+<!-- LATEST_POSTS_START -->
+<a class="post-card" href="posts/2027-ev-hybrid-acquisition-tax-checklist.html" data-category="취득세"><div class="meta"><span class="tag">취득세</span><span>2026년 12월 29일</span></div><h3>2027 전기차·하이브리드 취득세 감면 한도 체크리스트</h3><p>2027년 전기차 취득세 감면은 90만원(국회 통과·공포 전), 하이브리드 감면은 종료, 수소차 140만원·경차 75만원. 취득세 7%와 지방교육세 1% 구조와 취득일 기준까지 정리했습니다.</p><span class="more">자세히 읽기 →</span></a>
+<a class="post-card" href="posts/2027-car-tax-annual-prepay-guide.html" data-category="자동차세"><div class="meta"><span class="tag">자동차세</span><span>2026년 12월 29일</span></div><h3>2027 자동차세 연납 신청 기간·공제율 완벽 정리</h3><p>2027년 자동차세 연납은 1월 16일부터 2월 1일까지, 연세액 대비 약 4.58% 공제. 3·6·9월 공제율과 배기량·차령별 예시, 위택스 신청 방법과 환급까지 정리했습니다.</p><span class="more">자세히 읽기 →</span></a>
+<!-- LATEST_POSTS_END -->
+        </div>
+      </section>
+
+      <section class="section" id="about-teaser">
+        <div class="card" style="padding:22px;">
+          <h2 style="margin:0 0 8px;font-size:21px;">차계산랩은 이렇게 만듭니다</h2>
+          <p style="margin:0 0 8px;color:var(--ink-2);font-size:15.5px;">국가법령정보센터 조문과 공개된 제도 안내를 기준으로 계산기를 만들고, 같은 기준 시트를 바탕으로 가이드 글을 작성한 뒤 자체 검토(사실·과장·형식)를 통과한 글만 발행합니다. 특정 금융사나 판매점의 광고는 받지 않습니다.</p>
+          <p style="margin:0;font-size:14.5px;"><a href="about.html">사이트 소개</a> · <a href="privacy.html">개인정보처리방침</a> · <a href="contact.html">문의하기</a></p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="inner">
+      <nav class="footer-links" aria-label="바닥글 메뉴">
+        <a href="index.html#calculator">계산기</a>
+        <a href="blog/index.html">가이드 블로그</a>
+        <a href="about.html">소개</a>
+        <a href="privacy.html">개인정보처리방침</a>
+        <a href="contact.html">문의</a>
+      </nav>
+      <p class="footer-note">차계산랩은 정부 기관이 아닌 민간 정보 사이트입니다. 모든 계산 결과와 글은 2026년 12월 29일 기준 공개된 법령·자료를 토대로 한 참고용 정보이며, 법령 개정이나 지자체 조례에 따라 실제 금액이 달라질 수 있습니다. 실제 고지·납부액은 위택스(wetax.go.kr) 또는 관할 시·군·구청에서 확인하세요.<br>© 2027 차계산랩</p>
+    </div>
+  </footer>
+</body>
+</html>

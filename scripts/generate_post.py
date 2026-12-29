@@ -1,0 +1,779 @@
+#!/usr/bin/env python3
+"""차계산랩 자동 글 발행 스크립트.
+
+흐름
+  1. data/topics.json 에서 아직 발행되지 않은 주제 1개를 고른다.
+  2. Claude Haiku(claude-haiku-5-5)로 글을 작성한다 — JSON {title, summary, category, tags, body_html, faq}.
+  3. 같은 모델로 자동 검토(QA)를 한 번 더 돌린다 — {pass, score, issues}.
+  4. QA를 통과하면 posts/{slug}.html 저장, data/posts.json · data/topics.json 갱신.
+     통과하지 못하면 발행하지 않고 주제를 skipped 처리한 뒤 종료 코드 0으로 끝낸다.
+
+환경 변수
+  ANTHROPIC_API_KEY  (필수) GitHub Actions Secret
+  ANTHROPIC_MODEL    (선택) 기본값 claude-haiku-5-5
+  ANTHROPIC_VERSION  (선택) 기본값 2026-10-21
+
+사용 예
+  python scripts/generate_post.py            # 발행
+  python scripts/generate_post.py --dry-run  # 파일을 쓰지 않고 결과만 확인
+  python scripts/generate_post.py --topic slug-of-topic
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import site_lib as lib  # noqa: E402
+
+API_URL = "https://api.anthropic.com/v1/messages"
+API_VERSION = os.environ.get("ANTHROPIC_VERSION", "2026-10-21")
+DEFAULT_MODEL = "claude-haiku-5-5"
+MIN_CHARS = 1300       # 공백 제외 본문 글자 수 하한 (목표 1,400~2,400)
+MAX_CHARS = 3000
+QA_MIN_SCORE = 70
+FINISHED_STATUSES = {"published", "skipped"}
+
+# 주제 자동 리필 규칙
+REFILL_THRESHOLD = 5      # 미발행 주제가 이 수보다 적으면 리필
+REFILL_MIN = 15
+REFILL_MAX = 20
+CATEGORIES = ["자동차세", "취득세", "할부·금융", "보험·유지비", "세금·절세"]
+CALC_KEYS = ["car-tax", "acquisition", "loan"]
+SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+REFILL_SYSTEM = (
+    "당신은 한국어 자동차·세금 정보 사이트 '차계산랩'의 주제 기획자입니다.\n"
+    "기존 글·주제와 겹치지 않는 새 주제를 기획해 요청한 JSON 배열 하나만 출력합니다."
+)
+
+
+class ClaudeError(RuntimeError):
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+# ── Claude API 호출 ─────────────────────────────────────────────────
+
+def call_claude(api_key: str, model: str, system: str, user: str, max_tokens: int,
+                effort: str | None = None, retries: int = 2) -> dict:
+    payload = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "system": system,
+        "messages": [{"role": "user", "content": user}],
+    }
+    if effort:
+        payload["output_config"] = {"effort": effort}
+    body = json.dumps(payload).encode("utf-8")
+    headers = {
+        "x-api-key": api_key,
+        "anthropic-version": API_VERSION,
+        "content-type": "application/json",
+    }
+
+    last_err: ClaudeError | None = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(API_URL, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=240) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", "replace")
+            err_type, msg = "", raw
+            try:
+                err = json.loads(raw).get("error", {})
+                err_type = err.get("type", "")
+                msg = err.get("message", raw)
+            except Exception:
+                pass
+            if e.code in (429, 500, 502, 503, 529) and attempt < retries:
+                wait = 6 * (attempt + 1)
+                print(f"[retry] HTTP {e.code} {err_type}: {msg} — {wait}초 후 재시도", file=sys.stderr)
+                time.sleep(wait)
+                last_err = ClaudeError(f"HTTP {e.code} {err_type}: {msg}", e.code)
+                continue
+            hint = ""
+            if e.code == 401:
+                hint = " → ANTHROPIC_API_KEY 값이 유효하지 않습니다. GitHub Secret을 다시 확인하세요."
+            elif e.code == 400 and "credit" in msg.lower():
+                hint = " → Anthropic Console의 크레딧 잔액을 확인하세요."
+            elif e.code == 403:
+                hint = " → API 키 권한 또는 모델 접근 권한을 확인하세요."
+            elif e.code == 404:
+                hint = f" → 모델 ID({model})가 현재 API에서 사용 가능한지 확인하세요."
+            raise ClaudeError(f"HTTP {e.code} {err_type}: {msg}{hint}", e.code) from None
+        except urllib.error.URLError as e:
+            if attempt < retries:
+                wait = 6 * (attempt + 1)
+                print(f"[retry] 네트워크 오류: {e.reason} — {wait}초 후 재시도", file=sys.stderr)
+                time.sleep(wait)
+                last_err = ClaudeError(f"네트워크 오류: {e.reason}")
+                continue
+            raise ClaudeError(f"네트워크 오류: {e.reason}") from None
+        except TimeoutError:
+            if attempt < retries:
+                print("[retry] 요청 시간 초과 — 다시 시도합니다.", file=sys.stderr)
+                time.sleep(5)
+                last_err = ClaudeError("요청 시간 초과")
+                continue
+            raise ClaudeError("요청 시간 초과")
+    raise last_err or ClaudeError("알 수 없는 오류")
+
+
+def extract_text(resp: dict) -> str:
+    if resp.get("stop_reason") == "refusal":
+        raise ClaudeError("모델이 요청을 거절했습니다 (stop_reason=refusal)")
+    parts = [b.get("text", "") for b in resp.get("content", []) if isinstance(b, dict) and b.get("type") == "text"]
+    text = "\n".join(p for p in parts if p).strip()
+    if not text:
+        raise ClaudeError(f"응답에 텍스트 블록이 없습니다 (stop_reason={resp.get('stop_reason')})")
+    return text
+
+
+def parse_json_object(text: str):
+    s = text.strip()
+    s = re.sub(r"^```(?:json)?\s*", "", s)
+    s = re.sub(r"\s*```$", "", s)
+    try:
+        return json.loads(s)
+    except Exception:
+        pass
+    start = s.find("{")
+    if start == -1:
+        raise ValueError("JSON 객체를 찾지 못했습니다")
+    depth, in_str, esc = 0, False, False
+    for i in range(start, len(s)):
+        ch = s[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return json.loads(s[start:i + 1])
+    raise ValueError("JSON 객체가 닫히지 않았습니다")
+
+
+def parse_json_container(text: str, open_ch: str, close_ch: str):
+    """텍스트에서 첫 번째 open_ch … close_ch JSON 배열/객체를 추출한다."""
+    s = text.strip()
+    s = re.sub(r"^```(?:json)?\s*", "", s)
+    s = re.sub(r"\s*```$", "", s)
+    try:
+        return json.loads(s)
+    except Exception:
+        pass
+    start = s.find(open_ch)
+    if start == -1:
+        raise ValueError(f"JSON({open_ch})을 찾지 못했습니다")
+    depth, in_str, esc = 0, False, False
+    for i in range(start, len(s)):
+        ch = s[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return json.loads(s[start:i + 1])
+    raise ValueError("JSON이 닫히지 않았습니다")
+
+
+def usage_line(resp: dict) -> str:
+    u = resp.get("usage") or {}
+    return f"in={u.get('input_tokens', '?')} out={u.get('output_tokens', '?')} model={resp.get('model', '?')}"
+
+
+# ── 프롬프트 ──────────────────────────────────────────────────────
+
+WRITE_SYSTEM = (
+    "당신은 한국어 자동차·세금 정보 사이트 '차계산랩'의 콘텐츠 에디터입니다.\n"
+    "원칙:\n"
+    "- 확인된 법령·수치만 사용하고, 모르는 것은 지어내지 않습니다.\n"
+    "- 과장·공포 조장·가짜 체험담·광고성 문구를 쓰지 않습니다.\n"
+    "- 독자가 실제로 행동할 수 있게 기준·절차·확인처를 구체적으로 안내합니다.\n"
+    "- 출력은 요청한 JSON 객체 하나만, 설명 문장 없이 출력합니다."
+)
+
+QA_SYSTEM = (
+    "당신은 한국어 정보 사이트 '차계산랩'의 까다로운 발행 검토자(QA)입니다.\n"
+    "초안이 기준을 모두 통과하는지 냉정하게 평가하고, 요청한 JSON 객체 하나만 출력합니다."
+)
+
+
+def build_write_prompt(topic: dict, facts: str, recent_titles: list[str]) -> str:
+    anchor = lib.CALC_ANCHORS.get(topic.get("calculator", ""), "calculator")
+    keywords = ", ".join(topic.get("keywords") or [])
+    titles = "\n".join(f"- {t}" for t in recent_titles[:40]) or "- (없음)"
+    category = topic.get("category", "자동차세")
+    return f"""[주제]
+제목(가안): {topic.get('title', '')}
+카테고리: {category}
+핵심 키워드: {keywords}
+기획 메모: {topic.get('brief', '')}
+연결할 계산기 앵커: ../index.html#{anchor}
+
+[이미 발행된 글 제목 — 겹치지 않게 작성]
+{titles}
+
+[사실 확인 시트 — 이 내용 밖의 수치·법조문·통계·요금은 쓰지 마세요]
+{facts}
+
+[작성 요구사항]
+1. 분량: 공백 제외 본문 1,400~2,400자 (HTML 태그 제외).
+2. 구성: 리드 문단(2~3문장) → <h2> 3~5개 → 필요하면 <h3>, <ul>/<ol>, <table> → 마무리 요약 또는 체크리스트.
+3. title: 30~60자. 핵심 키워드를 앞쪽에 두고, 낚시성·과장 표현 금지. 주제 가안을 다듬어도 됩니다.
+4. summary: 80~150자. 글의 핵심을 담은 메타 설명.
+5. body_html: HTML 조각만. 사용 가능 태그: p, h2, h3, h4, ul, ol, li, strong, em, blockquote, table, thead, tbody, tr, th, td, br, hr, a, code. <h1>, <html>, <head>, <body>, <script>, <style>, <iframe>, 인라인 style, class 속성은 금지.
+6. 본문에 계산기 링크를 1~2회 자연스럽게 넣으세요: <a href="../index.html#{anchor}">... </a>
+7. 법령 조문은 사실 확인 시트에 있는 것만 인용하세요. 불확실한 내용은 "관할 지자체·위택스에서 확인"처럼 안내하세요.
+8. 금지: 가짜 경험담("제가 직접 써보니"), 과장("무조건", "완벽 보장", "최저"), 특정 금융사·판매점 추천/비방, 광고·제휴 언급.
+9. 글 끝에 면책 문구를 따로 넣지 마세요(페이지 템플릿이 자동으로 붙입니다).
+10. faq: 3~4개. 각 항목은 {{"q": "질문", "a": "1~3문장 답"}}.
+11. tags: 3~6개 한국어 문자열 배열. category: "{category}" 그대로.
+
+[출력 형식 — JSON 객체 하나만]
+{{"title": "...", "summary": "...", "category": "{category}", "tags": ["..."], "body_html": "...", "faq": [{{"q": "...", "a": "..."}}]}}"""
+
+
+def build_qa_prompt(cand: dict, body_html: str, char_count: int, facts: str,
+                    recent_titles: list[str], removed_tags: list[str]) -> str:
+    titles = "\n".join(f"- {t}" for t in recent_titles[:40]) or "- (없음)"
+    faq = cand.get("faq") or []
+    faq_txt = "\n".join(f"- Q: {f.get('q', '')} / A: {f.get('a', '')}" for f in faq if isinstance(f, dict))
+    removed = ", ".join(sorted(set(removed_tags))) or "없음"
+    return f"""[기존 글 제목]
+{titles}
+
+[사실 확인 시트 — 초안의 수치·법조문이 이 안에 있는지 대조]
+{facts}
+
+[초안]
+제목: {cand.get('title', '')}
+요약: {cand.get('summary', '')}
+태그: {", ".join(cand.get('tags') or []) if isinstance(cand.get('tags'), list) else cand.get('tags', '')}
+본문 분량(공백·태그 제외): {char_count}자
+HTML 정리 과정에서 제거된 태그: {removed}
+
+본문 HTML:
+{body_html}
+
+FAQ:
+{faq_txt or "(없음)"}
+
+[검토 기준]
+1. duplicate_title: 기존 글 제목과 실질적으로 같은 제목인가?
+2. length_ok: 공백 제외 1,400~2,400자 범위인가? (1,300~3,000 밖이면 false)
+3. factual: 사실 확인 시트에 없는 구체적 수치·법조문·통계·요금이 있는가? 있으면 issues에 적으세요.
+4. no_exaggeration: 과장·허위·공포 조장·가짜 체험담·보장 표현이 있는가?
+5. html_ok: 허용 태그만 쓰고 구조가 깨지지 않았는가? (h2 2개 이상, 표·목록 남용 없음)
+6. tone_ok: 광고·스팸·제휴 어투, 특정 업체 추천/비방이 없는가?
+7. helpful: 독자가 바로 활용할 수 있는 기준·절차·확인처가 있는가?
+8. disclaimer_ok: 글 끝에 별도 면책 문단을 넣지 않았는가? (템플릿이 붙이므로 없어야 함)
+
+점수(score, 0~100): 위 항목 종합. 70 미만이면 발행 부적합.
+pass: score >= 70이고 치명적 문제(허위 수치, 중복 제목, 과장·스팸, 심한 형식 오류)가 없을 때 true.
+
+[출력 형식 — JSON 객체 하나만]
+{{"pass": true, "score": 82, "issues": ["..."], "checks": {{"duplicate_title": false, "length_ok": true, "factual": true, "no_exaggeration": true, "html_ok": true, "tone_ok": true, "helpful": true, "disclaimer_ok": true}}}}"""
+
+
+# ── 주제 자동 리필 ───────────────────────────────────────────────
+
+def _norm_text(s) -> str:
+    return re.sub(r"[\s\W_]+", "", str(s or "").lower())
+
+
+def _tokens(s) -> set[str]:
+    return {t for t in re.split(r"[\s\W_]+", str(s or "").lower()) if t}
+
+
+def _jaccard(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def count_pending_topics(data: dict, posts: list[dict]) -> int:
+    """아직 발행되지 않았고 건너뛰지도 않은 주제 수."""
+    post_slugs = {p.get("slug") for p in posts}
+    n = 0
+    for t in data.get("topics", []):
+        if t.get("status") in FINISHED_STATUSES or t.get("published") or t.get("skipped"):
+            continue
+        if t.get("slug") in post_slugs:
+            continue
+        n += 1
+    return n
+
+
+def build_refill_prompt(data: dict, posts: list[dict], facts: str) -> str:
+    post_lines = "\n".join(
+        f"- {p.get('title', '')} (slug: {p.get('slug', '')})" for p in posts[:60]
+    ) or "- (없음)"
+    topic_lines = "\n".join(
+        f"- [{t.get('category', '')}] {t.get('title', '')} (slug: {t.get('slug', '')}; keywords: {', '.join(t.get('keywords') or [])})"
+        for t in data.get("topics", [])[-80:]
+    ) or "- (없음)"
+    return f"""[기존 발행 글 — 제목·슬러그]
+{post_lines}
+
+[기존 주제 큐 — 제목·슬러그·키워드]
+{topic_lines}
+
+[사실 확인 시트 — 2027년 기준으로 확인된 범위]
+{facts[:6000]}
+
+[요청]
+차계산랩(2027년 한국 자동차 세금·금융 정보 사이트)에 추가할 새 글 주제 {REFILL_MIN}~{REFILL_MAX}개를 JSON 배열로 생성하세요.
+- 분야: 2027년 한국 자동차·세금·취등록세·할부·보험·유지비·친환경차·생활금융
+- 카테고리(반드시 이 중 하나): {', '.join(CATEGORIES)}
+- calculator(반드시 이 중 하나): {', '.join(CALC_KEYS)}
+- 기존 글·주제와 제목·키워드·슬러그가 겹치지 않는 고의도 롱테일 주제
+- 확인된 사실 시트 밖의 수치를 전제로 한 주제(특정 보험료·보조금 금액 등)는 피할 것
+- 각 항목 형식: {{"title": "30~60자 한국어 제목", "slug": "영문-소문자-하이픈-슬러그", "category": "위 카테고리 중 하나", "calculator": "위 calculator 중 하나", "keywords": ["키워드1", "키워드2", "키워드3"], "brief": "글에서 다룰 핵심 포인트 1~2문장"}}
+
+[출력 형식 — JSON 배열 하나만, 설명 문장 없이]
+[{{"title": "...", "slug": "...", "category": "...", "calculator": "...", "keywords": ["..."], "brief": "..."}}]"""
+
+
+def build_dedupe_index(data: dict, posts: list[dict]) -> dict:
+    titles_norm: set[str] = set()
+    slugs: set[str] = set()
+    keyword_tokens: dict[str, set[str]] = {}
+    kw_sets: list[set[str]] = []
+
+    def add(title, slug, keywords):
+        if title:
+            titles_norm.add(_norm_text(title))
+        if slug:
+            slugs.add(str(slug).strip().lower())
+        toks = _tokens(title)
+        for kw in keywords or []:
+            nk = _norm_text(kw)
+            if not nk:
+                continue
+            keyword_tokens.setdefault(nk, set()).update(_tokens(kw))
+            toks |= _tokens(kw)
+        if toks:
+            kw_sets.append(toks)
+
+    for p in posts:
+        add(p.get("title", ""), p.get("slug", ""), p.get("tags") or [])
+    for t in data.get("topics", []):
+        add(t.get("title", ""), t.get("slug", ""), t.get("keywords") or [])
+
+    return {
+        "titles_norm": titles_norm,
+        "slugs": slugs,
+        "keyword_tokens": keyword_tokens,
+        "token_sets": kw_sets,
+    }
+
+
+def _next_auto_id(data: dict, taken: set[str]) -> str:
+    max_n = 0
+    for t in data.get("topics", []):
+        m = re.fullmatch(r"a(\d+)", str(t.get("id", "")))
+        if m:
+            max_n = max(max_n, int(m.group(1)))
+    for tid in taken:
+        m = re.fullmatch(r"a(\d+)", str(tid))
+        if m:
+            max_n = max(max_n, int(m.group(1)))
+    n = max_n + 1
+    while f"a{n:03d}" in taken:
+        n += 1
+    return f"a{n:03d}"
+
+
+def is_duplicate_topic(title: str, slug: str, keywords: list[str], idx: dict) -> str | None:
+    """중복이면 사유 문자열, 아니면 None."""
+    nt = _norm_text(title)
+    if not nt:
+        return "제목 없음"
+    if nt in idx["titles_norm"]:
+        return "제목 동일"
+    if slug and slug in idx["slugs"]:
+        return "슬러그 동일"
+    cand_tokens = _tokens(title)
+    cand_kw = {_norm_text(k) for k in keywords if _norm_text(k)}
+    for kw in cand_kw:
+        if kw in idx["keyword_tokens"]:
+            # 커스텀 키워드가 기존과 완전히 같고, 제목 토큰도 상당히 겹치면 중복으로 본다
+            if _jaccard(cand_tokens, idx["keyword_tokens"][kw]) >= 0.35:
+                return f"키워드 유사({kw})"
+    for toks in keywords:
+        cand_tokens |= _tokens(toks)
+    for prev in idx["token_sets"]:
+        if _jaccard(cand_tokens, prev) >= 0.65:
+            return "제목·키워드 유사"
+    return None
+
+
+def merge_refill_topics(data: dict, posts: list[dict], raw_items, today: str | None = None) -> list[dict]:
+    """리필 응답(리스트)을 정규화·중복 제거해 data['topics']에 추가하고 추가된 목록을 돌려준다."""
+    if not isinstance(raw_items, list):
+        return []
+    today = today or datetime.now(lib.KST).strftime("%Y-%m-%d")
+    idx = build_dedupe_index(data, posts)
+    taken_ids = {str(t.get("id", "")) for t in data.get("topics", [])}
+    added: list[dict] = []
+    seen_local_titles: set[str] = set()
+
+    for raw in raw_items:
+        if not isinstance(raw, dict):
+            continue
+        title = str(raw.get("title") or "").strip()[:80]
+        slug = str(raw.get("slug") or "").strip().lower()
+        slug = re.sub(r"[^a-z0-9-]+", "-", slug).strip("-")
+        slug = re.sub(r"-{2,}", "-", slug)
+        if slug and not SLUG_RE.match(slug):
+            slug = ""
+        if not slug and title:
+            slug = ""  # 슬러그가 없으면 자동 생성하지 않고 건너뛴다
+        keywords = raw.get("keywords") if isinstance(raw.get("keywords"), list) else []
+        keywords = [str(k).strip().lstrip("#") for k in keywords if str(k).strip()][:6]
+        category = str(raw.get("category") or "").strip()
+        if category not in CATEGORIES:
+            category = "자동차세"
+        calculator = str(raw.get("calculator") or "").strip()
+        if calculator not in CALC_KEYS:
+            calculator = "car-tax"
+        brief = str(raw.get("brief") or "").strip()[:500]
+
+        if not title or not slug or len(title) < 8:
+            continue
+        if _norm_text(title) in seen_local_titles:
+            continue
+        reason = is_duplicate_topic(title, slug, keywords, idx)
+        if reason:
+            continue
+
+        tid = _next_auto_id(data, taken_ids)
+        topic = {
+            "id": tid,
+            "slug": slug,
+            "title": title,
+            "category": category,
+            "calculator": calculator,
+            "keywords": keywords,
+            "brief": brief,
+            "published": False,
+            "source": "auto-refill",
+            "added_at": today,
+        }
+        data.setdefault("topics", []).append(topic)
+        taken_ids.add(tid)
+        seen_local_titles.add(_norm_text(title))
+        added.append(topic)
+        # 새로 추가한 주제도 다음 후보의 중복 검사 대상에 반영
+        idx = build_dedupe_index(data, posts)
+        if len(added) >= REFILL_MAX:
+            break
+    return added
+
+
+def refill_topics(api_key: str, model: str, data: dict, posts: list[dict], facts: str) -> tuple[list[dict], str]:
+    """Claude Haiku로 새 주제를 15~20개 생성해 큐에 추가한다. (추가 목록, 오류 메시지)"""
+    try:
+        resp = call_claude(
+            api_key, model, REFILL_SYSTEM,
+            build_refill_prompt(data, posts, facts),
+            max_tokens=6000, effort="low",
+        )
+        print(f"[refill] {usage_line(resp)}")
+        raw_items = parse_json_container(extract_text(resp), "[", "]")
+    except (ClaudeError, ValueError, json.JSONDecodeError) as e:
+        return [], str(e)
+    if isinstance(raw_items, dict):
+        raw_items = raw_items.get("topics") or []
+    added = merge_refill_topics(data, posts, raw_items)
+    return added, ""
+
+
+# ── 초안 검증 ─────────────────────────────────────────────────────
+
+def validate_candidate(cand, topic: dict, posts: list[dict]) -> tuple[dict | None, list[str]]:
+    """형식을 검증하고 정리된 후보 dict와 구조적 문제 목록을 돌려준다."""
+    issues: list[str] = []
+    if not isinstance(cand, dict):
+        return None, ["응답이 JSON 객체가 아닙니다"]
+
+    title = str(cand.get("title") or "").strip()
+    summary = str(cand.get("summary") or "").strip()
+    body_raw = str(cand.get("body_html") or "").strip()
+    category = str(cand.get("category") or topic.get("category") or "자동차세").strip()
+    tags = cand.get("tags") if isinstance(cand.get("tags"), list) else []
+    tags = [str(t).strip().lstrip("#") for t in tags if str(t).strip()][:6]
+    faq_raw = cand.get("faq") if isinstance(cand.get("faq"), list) else []
+    faq = []
+    for item in faq_raw:
+        if isinstance(item, dict) and str(item.get("q", "")).strip() and str(item.get("a", "")).strip():
+            faq.append({"q": str(item["q"]).strip()[:200], "a": str(item["a"]).strip()[:600]})
+
+    if not (10 <= len(title) <= 70):
+        issues.append(f"제목 길이({len(title)}자)가 10~70자 범위를 벗어났습니다")
+    if not (25 <= len(summary) <= 260):
+        issues.append(f"요약 길이({len(summary)}자)가 25~260자 범위를 벗어났습니다")
+    if not body_raw:
+        issues.append("body_html이 비어 있습니다")
+
+    body_html, removed = lib.sanitize_html(body_raw)
+    if not body_html:
+        issues.append("정리 후 본문이 비어 있습니다")
+    dangerous = [t for t in removed if t in {"script", "style", "iframe", "object", "embed", "form"}]
+    if dangerous:
+        issues.append(f"위험 태그가 제거되었습니다: {', '.join(sorted(set(dangerous)))}")
+    if lib.count_tag(body_html, "h2") < 2:
+        issues.append("h2 소제목이 2개 미만입니다")
+
+    chars = lib.text_length(body_html)
+    if chars < MIN_CHARS:
+        issues.append(f"본문이 짧습니다({chars}자, 최소 {MIN_CHARS}자)")
+    elif chars > MAX_CHARS:
+        issues.append(f"본문이 깁니다({chars}자, 최대 {MAX_CHARS}자)")
+    if len(faq) < 2:
+        issues.append("FAQ가 2개 미만입니다")
+
+    existing_titles = {lib.normalize_title(p.get("title", "")) for p in posts}
+    if lib.normalize_title(title) in existing_titles:
+        issues.append("기존 글과 제목이 중복됩니다")
+    existing_slugs = {p.get("slug") for p in posts}
+    if topic.get("slug") in existing_slugs:
+        issues.append("이미 같은 slug의 글이 있습니다")
+
+    cleaned = {
+        "title": title,
+        "summary": summary,
+        "category": category,
+        "tags": tags,
+        "body_html": body_html,
+        "faq": faq,
+        "char_count": chars,
+        "removed_tags": removed,
+    }
+    return cleaned, issues
+
+
+# ── 주제 선택 / 저장 ───────────────────────────────────────────────
+
+def pick_topic(data: dict, posts: list[dict], want_slug: str | None = None) -> dict | None:
+    post_slugs = {p.get("slug") for p in posts}
+    for topic in data.get("topics", []):
+        if topic.get("status") in FINISHED_STATUSES or topic.get("published") or topic.get("skipped"):
+            continue
+        if topic.get("slug") in post_slugs:
+            continue
+        if want_slug and topic.get("slug") != want_slug:
+            continue
+        return topic
+    return None
+
+
+def mark_skipped(data: dict, topic: dict, reason: str) -> None:
+    topic["skipped"] = True
+    topic["status"] = "skipped"
+    topic["skipped_at"] = datetime.now(lib.KST).isoformat(timespec="seconds")
+    topic["skip_reason"] = reason[:800]
+
+
+def publish(topic: dict, cand: dict, qa: dict, model: str) -> dict:
+    now = datetime.now(lib.KST)
+    slug = topic["slug"]
+    post = {
+        "slug": slug,
+        "title": cand["title"],
+        "summary": cand["summary"],
+        "category": cand["category"],
+        "tags": cand["tags"],
+        "date": now.isoformat(timespec="seconds"),
+        "published_date": now.strftime("%Y-%m-%d"),
+        "calculator": topic.get("calculator", "car-tax"),
+        "source": "auto",
+        "model": model,
+        "char_count": cand["char_count"],
+        "qa_score": qa.get("score"),
+    }
+    page_html = lib.render_post_page(post, cand["body_html"], cand["faq"])
+    posts_dir = lib.POSTS_DIR
+    posts_dir.mkdir(parents=True, exist_ok=True)
+    (posts_dir / f"{slug}.html").write_text(page_html, encoding="utf-8")
+
+    posts = lib.load_posts()
+    posts = [p for p in posts if p.get("slug") != slug]
+    posts.insert(0, post)
+    lib.save_posts(posts)
+
+    topic["published"] = True
+    topic["status"] = "published"
+    topic["published_at"] = post["date"]
+    topic["post_slug"] = slug
+    return post
+
+
+# ── 메인 ──────────────────────────────────────────────────────────
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="차계산랩 자동 글 발행")
+    parser.add_argument("--dry-run", action="store_true", help="파일을 저장하지 않고 결과만 출력")
+    parser.add_argument("--topic", help="특정 슬러그의 주제만 발행")
+    parser.add_argument("--model", default=os.environ.get("ANTHROPIC_MODEL", DEFAULT_MODEL))
+    args = parser.parse_args(argv)
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if not api_key:
+        print("[error] ANTHROPIC_API_KEY 환경 변수가 비어 있습니다. "
+              "GitHub 저장소 Settings → Secrets and variables → Actions 에 ANTHROPIC_API_KEY 를 등록하세요.",
+              file=sys.stderr)
+        return 1
+
+    data = lib.load_topics()
+    posts = lib.load_posts()
+    facts = lib.load_facts()
+    if not facts:
+        print("[error] data/facts_2027.md 사실 확인 시트가 없습니다.", file=sys.stderr)
+        return 1
+
+    # 주제 자동 리필: 미발행 주제가 5개 미만이면 글 작성 전에 15~20개를 생성해 큐에 추가
+    if args.topic is None:
+        pending = count_pending_topics(data, posts)
+        if pending < REFILL_THRESHOLD:
+            print(f"[refill] 미발행 주제 {pending}개(<{REFILL_THRESHOLD}) → 새 주제 자동 리필을 시도합니다.")
+            added, refill_err = refill_topics(api_key, args.model, data, posts, facts)
+            if refill_err:
+                print(f"[warn] 주제 리필 실패(기존 주제로 계속 진행): {refill_err}", file=sys.stderr)
+            else:
+                print(f"[refill] 새 주제 {len(added)}개 추가 (중복 제거 후)")
+                for t in added:
+                    print(f"  + [{t['category']}] {t['title']} ({t['slug']})")
+                if added and not args.dry_run:
+                    lib.save_topics(data)
+        else:
+            print(f"[refill] 미발행 주제 {pending}개 — 리필 기준({REFILL_THRESHOLD}개) 이상이라 건너뜁니다.")
+
+    topic = pick_topic(data, posts, args.topic)
+    if topic is None:
+        print("[info] 발행할 새 주제가 없습니다. data/topics.json 에 주제를 추가하거나 published/skipped 상태를 확인하세요.")
+        return 0
+
+    print(f"[info] 주제 선택: {topic.get('slug')} — {topic.get('title')}")
+    recent_titles = [p.get("title", "") for p in posts]
+    calc_anchor = lib.CALC_ANCHORS.get(topic.get("calculator", ""), "calculator")
+
+    cand = None
+    qa_issues: list[str] = []
+    for attempt in range(1, 3):
+        try:
+            resp = call_claude(
+                api_key, args.model, WRITE_SYSTEM,
+                build_write_prompt(topic, facts, recent_titles),
+                max_tokens=8000,
+            )
+            print(f"[write {attempt}] {usage_line(resp)}")
+            raw_text = extract_text(resp)
+            parsed = parse_json_object(raw_text)
+            cleaned, issues = validate_candidate(parsed, topic, posts)
+        except (ClaudeError, ValueError, json.JSONDecodeError) as e:
+            print(f"[write {attempt}] 실패: {e}", file=sys.stderr)
+            if attempt == 2:
+                raise
+            continue
+
+        if cleaned is None:
+            print(f"[write {attempt}] 검증 실패: {'; '.join(issues)}", file=sys.stderr)
+            continue
+        if issues:
+            print(f"[write {attempt}] 구조 문제: {'; '.join(issues)}")
+            qa_issues = issues
+            if attempt == 1:
+                continue
+        cand = cleaned
+        qa_issues = issues
+        break
+
+    if cand is None:
+        reason = "초안 생성 실패: " + "; ".join(qa_issues or ["알 수 없음"])
+        print(f"[skip] {reason}")
+        if not args.dry_run:
+            mark_skipped(data, topic, reason)
+            lib.save_topics(data)
+        return 0
+
+    # 2차 호출: 자동 검토(QA)
+    qa_prompt = build_qa_prompt(cand, cand["body_html"], cand["char_count"], facts,
+                                recent_titles, cand["removed_tags"])
+    try:
+        qa_resp = call_claude(api_key, args.model, QA_SYSTEM, qa_prompt, max_tokens=2000, effort="low")
+        print(f"[qa] {usage_line(qa_resp)}")
+        qa = parse_json_object(extract_text(qa_resp))
+    except (ClaudeError, ValueError, json.JSONDecodeError) as e:
+        print(f"[error] QA 호출 실패: {e}", file=sys.stderr)
+        return 1
+
+    score = qa.get("score")
+    try:
+        score_num = float(score)
+    except (TypeError, ValueError):
+        score_num = 0.0
+    qa_pass = bool(qa.get("pass"))
+    issues = [str(i) for i in (qa.get("issues") or [])]
+    all_issues = list(dict.fromkeys(qa_issues + issues))
+
+    print(f"[qa] pass={qa_pass} score={score_num} issues={all_issues}")
+
+    passed = qa_pass and score_num >= QA_MIN_SCORE and not qa_issues
+    if not passed:
+        reason = f"QA 미통과 (pass={qa_pass}, score={score_num}): " + "; ".join(all_issues or ["사유 없음"])
+        print(f"[skip] 발행하지 않고 건너뜁니다 — {reason}")
+        if not args.dry_run:
+            mark_skipped(data, topic, reason)
+            lib.save_topics(data)
+        return 0
+
+    print(f"[ok] QA 통과 — 제목: {cand['title']} ({cand['char_count']}자, score {score_num})")
+    if args.dry_run:
+        print("[dry-run] 파일을 저장하지 않았습니다.")
+        print(json.dumps({k: v for k, v in cand.items() if k != "body_html"}, ensure_ascii=False, indent=2))
+        return 0
+
+    post = publish(topic, cand, qa, args.model)
+    lib.save_topics(data)
+    print(f"[publish] posts/{post['slug']}.html 생성 · data/posts.json 갱신 · topics.json published=true")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except ClaudeError as exc:
+        print(f"[error] Claude API 오류: {exc}", file=sys.stderr)
+        raise SystemExit(1)

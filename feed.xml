@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>차계산랩 가이드</title>
+    <link>https://ishu4776-spec.github.io/ssang-cip/blog/</link>
+    <description>2027년 자동차세 연납·취득세·신차 할부 계산기와 자동차 세금 가이드</description>
+    <language>ko</language>
+    <lastBuildDate>Tue, 29 Dec 2026 23:48:39 +0900</lastBuildDate>
+    <item>
+      <title>2027 전기차·하이브리드 취득세 감면 한도 체크리스트</title>
+      <link>https://ishu4776-spec.github.io/ssang-cip/posts/2027-ev-hybrid-acquisition-tax-checklist.html</link>
+      <guid isPermaLink="true">https://ishu4776-spec.github.io/ssang-cip/posts/2027-ev-hybrid-acquisition-tax-checklist.html</guid>
+      <pubDate>Tue, 29 Dec 2026 22:00:00 +0900</pubDate>
+      <category>취득세</category>
+      <description>2027년 전기차 취득세 감면은 90만원(국회 통과·공포 전), 하이브리드 감면은 종료, 수소차 140만원·경차 75만원. 취득세 7%와 지방교육세 1% 구조와 취득일 기준까지 정리했습니다.</description>
+    </item>
+    <item>
+      <title>2027 자동차세 연납 신청 기간·공제율 완벽 정리</title>
+      <link>https://ishu4776-spec.github.io/ssang-cip/posts/2027-car-tax-annual-prepay-guide.html</link>
+      <guid isPermaLink="true">https://ishu4776-spec.github.io/ssang-cip/posts/2027-car-tax-annual-prepay-guide.html</guid>
+      <pubDate>Tue, 29 Dec 2026 21:00:00 +0900</pubDate>
+      <category>자동차세</category>
+      <description>2027년 자동차세 연납은 1월 16일부터 2월 1일까지, 연세액 대비 약 4.58% 공제. 3·6·9월 공제율과 배기량·차령별 예시, 위택스 신청 방법과 환급까지 정리했습니다.</description>
+    </item>
+  </channel>
+</rss>

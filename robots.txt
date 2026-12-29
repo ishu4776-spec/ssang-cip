@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ishu4776-spec.github.io/ssang-cip/sitemap.xml
