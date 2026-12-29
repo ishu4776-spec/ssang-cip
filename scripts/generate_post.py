@@ -260,7 +260,7 @@ def build_write_prompt(topic: dict, facts: str, recent_titles: list[str]) -> str
 {facts}
 
 [작성 요구사항]
-1. 분량: 공백 제외 본문 1,400~2,400자 (HTML 태그 제외).
+1. 분량(가장 중요): 공백 제외 본문(HTML 태그 제외) 1,400~2,400자. 1,400자 미만은 반려되므로 최소 1,600자 이상을 목표로 충분히 길게 쓰세요. h2 4~5개, 각 h2 아래 2~4문장 단락 2개 이상 또는 표·목록을 넣어 분량을 채우고, 초안을 마친 뒤 공백·태그 제외 글자 수를 어림해서라도 1,400자 이상인지 점검하세요.
 2. 구성: 리드 문단(2~3문장) → <h2> 3~5개 → 필요하면 <h3>, <ul>/<ol>, <table> → 마무리 요약 또는 체크리스트.
 3. title: 30~60자. 핵심 키워드를 앞쪽에 두고, 낚시성·과장 표현 금지. 주제 가안을 다듬어도 됩니다.
 4. summary: 80~150자. 글의 핵심을 담은 메타 설명.
@@ -719,11 +719,19 @@ def main(argv=None) -> int:
 
     cand = None
     qa_issues: list[str] = []
-    for attempt in range(1, 3):
+    feedback: list[str] = []
+    for attempt in range(1, 4):
+        prompt = build_write_prompt(topic, facts, recent_titles)
+        if feedback:
+            prompt += (
+                "\n\n[이전 초안에서 지적된 문제 — 이번에는 반드시 고치세요]\n"
+                + "\n".join(f"- {f}" for f in feedback)
+                + "\n특히 분량은 공백·태그 제외 1,400자 이상(목표 1,600~2,200자)을 반드시 채우세요."
+            )
         try:
             resp = call_claude(
                 api_key, args.model, WRITE_SYSTEM,
-                build_write_prompt(topic, facts, recent_titles),
+                prompt,
                 max_tokens=16000,
             )
             print(f"[write {attempt}] {usage_line(resp)}")
@@ -732,17 +740,20 @@ def main(argv=None) -> int:
             cleaned, issues = validate_candidate(parsed, topic, posts)
         except (ClaudeError, ValueError, json.JSONDecodeError) as e:
             print(f"[write {attempt}] 실패: {e}", file=sys.stderr)
-            if attempt == 2:
+            feedback.append(f"응답 형식 오류: {e}")
+            if attempt == 3:
                 raise
             continue
 
         if cleaned is None:
             print(f"[write {attempt}] 검증 실패: {'; '.join(issues)}", file=sys.stderr)
+            feedback.extend(issues)
             continue
         if issues:
             print(f"[write {attempt}] 구조 문제: {'; '.join(issues)}")
             qa_issues = issues
-            if attempt == 1:
+            feedback.extend(issues)
+            if attempt < 3:
                 continue
         cand = cleaned
         qa_issues = issues
