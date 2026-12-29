@@ -65,13 +65,19 @@ class ClaudeError(RuntimeError):
 # ── Claude API 호출 ─────────────────────────────────────────────────
 
 def call_claude(api_key: str, model: str, system: str, user: str, max_tokens: int,
-                effort: str | None = None, retries: int = 2) -> dict:
+                effort: str | None = None, thinking: str = "disabled", retries: int = 2) -> dict:
+    # Claude Haiku 5.5는 adaptive thinking이 기본 켜짐이고 thinking 토큰도 max_tokens에 포함된다.
+    # JSON 한 덩어리만 받는 용도라 thinking을 끄고(high 이하 effort에서 허용) 여유 있게 max_tokens를 준다.
     payload = {
         "model": model,
         "max_tokens": max_tokens,
         "system": system,
         "messages": [{"role": "user", "content": user}],
     }
+    if thinking == "disabled":
+        payload["thinking"] = {"type": "disabled"}
+    elif thinking == "adaptive":
+        payload["thinking"] = {"type": "adaptive"}
     if effort:
         payload["output_config"] = {"effort": effort}
     body = json.dumps(payload).encode("utf-8")
@@ -136,7 +142,12 @@ def extract_text(resp: dict) -> str:
     parts = [b.get("text", "") for b in resp.get("content", []) if isinstance(b, dict) and b.get("type") == "text"]
     text = "\n".join(p for p in parts if p).strip()
     if not text:
-        raise ClaudeError(f"응답에 텍스트 블록이 없습니다 (stop_reason={resp.get('stop_reason')})")
+        blocks = ",".join(str(b.get("type", "?")) for b in resp.get("content", []) if isinstance(b, dict)) or "none"
+        u = resp.get("usage") or {}
+        raise ClaudeError(
+            f"응답에 텍스트 블록이 없습니다 (stop_reason={resp.get('stop_reason')}, "
+            f"blocks={blocks}, out={u.get('output_tokens', '?')})"
+        )
     return text
 
 
@@ -209,7 +220,8 @@ def parse_json_container(text: str, open_ch: str, close_ch: str):
 
 def usage_line(resp: dict) -> str:
     u = resp.get("usage") or {}
-    return f"in={u.get('input_tokens', '?')} out={u.get('output_tokens', '?')} model={resp.get('model', '?')}"
+    return (f"in={u.get('input_tokens', '?')} out={u.get('output_tokens', '?')} "
+            f"stop={resp.get('stop_reason', '?')} model={resp.get('model', '?')}")
 
 
 # ── 프롬프트 ──────────────────────────────────────────────────────
@@ -508,7 +520,7 @@ def refill_topics(api_key: str, model: str, data: dict, posts: list[dict], facts
         resp = call_claude(
             api_key, model, REFILL_SYSTEM,
             build_refill_prompt(data, posts, facts),
-            max_tokens=6000, effort="low",
+            max_tokens=8000, effort="low",
         )
         print(f"[refill] {usage_line(resp)}")
         raw_items = parse_json_container(extract_text(resp), "[", "]")
@@ -712,7 +724,7 @@ def main(argv=None) -> int:
             resp = call_claude(
                 api_key, args.model, WRITE_SYSTEM,
                 build_write_prompt(topic, facts, recent_titles),
-                max_tokens=8000,
+                max_tokens=16000,
             )
             print(f"[write {attempt}] {usage_line(resp)}")
             raw_text = extract_text(resp)
@@ -748,7 +760,7 @@ def main(argv=None) -> int:
     qa_prompt = build_qa_prompt(cand, cand["body_html"], cand["char_count"], facts,
                                 recent_titles, cand["removed_tags"])
     try:
-        qa_resp = call_claude(api_key, args.model, QA_SYSTEM, qa_prompt, max_tokens=2000, effort="low")
+        qa_resp = call_claude(api_key, args.model, QA_SYSTEM, qa_prompt, max_tokens=4000, effort="low")
         print(f"[qa] {usage_line(qa_resp)}")
         qa = parse_json_object(extract_text(qa_resp))
     except (ClaudeError, ValueError, json.JSONDecodeError) as e:
