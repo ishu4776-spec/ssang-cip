@@ -260,7 +260,7 @@ def build_write_prompt(topic: dict, facts: str, recent_titles: list[str]) -> str
 {facts}
 
 [작성 요구사항]
-1. 분량(가장 중요): 공백 제외 본문(HTML 태그 제외) 1,400~2,400자. 1,400자 미만은 반려되므로 최소 1,600자 이상을 목표로 충분히 길게 쓰세요. h2 4~5개, 각 h2 아래 2~4문장 단락 2개 이상 또는 표·목록을 넣어 분량을 채우고, 초안을 마친 뒤 공백·태그 제외 글자 수를 어림해서라도 1,400자 이상인지 점검하세요.
+1. 분량(가장 중요): 공백 제외 본문(HTML 태그 제외) 1,400~2,400자. 공백 제외 기준이므로 공백 포함으로는 대략 1,800~2,800자입니다. 공백 제외 1,400자 미만은 반려되므로 공백 포함 2,000자 이상(공백 제외 1,600자 이상)을 목표로 충분히 길게 쓰세요. h2 4~5개, 각 h2 아래 2~4문장 단락 2개 이상 또는 표·목록을 넣어 분량을 채우고, 초안을 마친 뒤 공백·태그 제외 글자 수를 어림해서라도 1,400자 이상인지 점검하세요.
 2. 구성: 리드 문단(2~3문장) → <h2> 3~5개 → 필요하면 <h3>, <ul>/<ol>, <table> → 마무리 요약 또는 체크리스트.
 3. title: 30~60자. 핵심 키워드를 앞쪽에 두고, 낚시성·과장 표현 금지. 주제 가안을 다듬어도 됩니다.
 4. summary: 80~150자. 글의 핵심을 담은 메타 설명.
@@ -720,14 +720,25 @@ def main(argv=None) -> int:
     cand = None
     qa_issues: list[str] = []
     feedback: list[str] = []
+    prev: dict | None = None
     for attempt in range(1, 4):
         prompt = build_write_prompt(topic, facts, recent_titles)
         if feedback:
             prompt += (
                 "\n\n[이전 초안에서 지적된 문제 — 이번에는 반드시 고치세요]\n"
                 + "\n".join(f"- {f}" for f in feedback)
-                + "\n특히 분량은 공백·태그 제외 1,400자 이상(목표 1,600~2,200자)을 반드시 채우세요."
+                + "\n특히 분량은 공백·태그 제외 1,400자 이상(목표 1,600~2,200자, 공백 포함 약 2,000~2,700자)을 반드시 채우세요."
             )
+            if prev is not None and prev.get("body_html"):
+                prompt += (
+                    f"\n\n[이전 초안 — 공백 제외 {prev.get('char_count', '?')}자로 분량 부족]\n"
+                    + str(prev.get("body_html", ""))
+                    + "\n\n[수정 지시] 위 초안의 사실·수치·링크는 그대로 유지하면서, 각 h2 절에 빠진 설명"
+                    "(적용 대상, 계산 예시, 신청·납부 절차, 주의사항, 확인처)을 보충해 본문을 공백 제외 "
+                    "1,600자 이상(공백 포함 2,000자 이상)으로 확장하세요. h2는 4~5개, 각 h2 아래 최소 2개 "
+                    "단락(단락당 2~4문장)을 두고, 표 또는 체크리스트를 1개 이상 포함하세요. "
+                    "출력은 처음부터 끝까지 완전한 JSON 객체 하나만, 설명 문장 없이 출력하세요."
+                )
         try:
             resp = call_claude(
                 api_key, args.model, WRITE_SYSTEM,
@@ -753,6 +764,7 @@ def main(argv=None) -> int:
             print(f"[write {attempt}] 구조 문제: {'; '.join(issues)}")
             qa_issues = issues
             feedback.extend(issues)
+            prev = cleaned
             if attempt < 3:
                 continue
         cand = cleaned
