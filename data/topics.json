@@ -53,7 +53,10 @@
         "연납 시기 비교"
       ],
       "brief": "1월(334/365×5%)과 3월(275/365×5%) 공제 차이를 같은 연세액 예시로 비교하고, 1월을 놓쳤을 때 3월에 내는 것이 나은지, 여유 자금이 없을 때의 판단 기준을 정리.",
-      "published": false
+      "published": true,
+      "status": "published",
+      "published_at": "2026-12-30T00:22:20+09:00",
+      "post_slug": "car-tax-january-vs-march-prepay"
     },
     {
       "id": "t04",

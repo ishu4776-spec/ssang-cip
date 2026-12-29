@@ -1,7 +1,27 @@
 {
   "version": 1,
-  "updated_at": "2026-12-29T23:44:42+09:00",
+  "updated_at": "2026-12-30T00:22:20+09:00",
   "posts": [
+    {
+      "slug": "car-tax-january-vs-march-prepay",
+      "title": "2027 자동차세 연납, 1월과 3월 중 언제 내는 게 유리할까",
+      "summary": "2027년 자동차세 연납을 1월과 3월에 낼 때의 공제율 차이를 같은 연세액 예시로 비교하고, 1월을 놓쳤을 때와 여유 자금이 없을 때의 판단 기준을 정리합니다.",
+      "category": "자동차세",
+      "tags": [
+        "자동차세 연납",
+        "자동차세 1월 연납",
+        "자동차세 3월 연납",
+        "연납 공제율",
+        "자동차세 계산"
+      ],
+      "date": "2026-12-30T00:22:20+09:00",
+      "published_date": "2026-12-30",
+      "calculator": "car-tax",
+      "source": "auto",
+      "model": "claude-haiku-5-5",
+      "char_count": 1443,
+      "qa_score": 84
+    },
     {
       "slug": "2027-ev-hybrid-acquisition-tax-checklist",
       "title": "2027 전기차·하이브리드 취득세 감면 한도 체크리스트",
