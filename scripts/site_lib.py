@@ -266,6 +266,54 @@ def adsense_block() -> str:
     return f"<!-- ADSENSE_CODE_START -->{adsense_snippet()}<!-- ADSENSE_CODE_END -->"
 
 
+def _first_line(path: Path) -> str:
+    """data/*.txt 에서 첫 비어 있지 않은 줄을 돌려준다. 파일이 없으면 빈 문자열."""
+    if not path.exists():
+        return ""
+    text = path.read_text(encoding="utf-8").strip()
+    if not text:
+        return ""
+    return text.splitlines()[0].strip()
+
+
+def gsc_snippet() -> str:
+    """data/gsc_verification.txt에 인증 토큰(content 값) 한 줄이 있으면 메타 태그를 돌려준다."""
+    val = _first_line(DATA_DIR / "gsc_verification.txt")
+    if not val:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{10,128}", val):
+        print("[warn] data/gsc_verification.txt 형식이 올바르지 않습니다 (content 값 토큰 한 줄만, 예: abcDEF123...). 무시합니다.")
+        return ""
+    return f'<meta name="google-site-verification" content="{val}">'
+
+
+def gsc_block() -> str:
+    return f"<!-- GSC_VERIFY_START -->{gsc_snippet()}<!-- GSC_VERIFY_END -->"
+
+
+def ga4_snippet() -> str:
+    """data/ga4_measurement_id.txt에 G-… 한 줄이 있으면 GA4 gtag.js 스크립트를 돌려준다."""
+    mid = _first_line(DATA_DIR / "ga4_measurement_id.txt")
+    if not mid:
+        return ""
+    if not re.fullmatch(r"G-[A-Z0-9]+", mid):
+        print("[warn] data/ga4_measurement_id.txt 형식이 올바르지 않습니다 (예: G-ABC123DEF4). 무시합니다.")
+        return ""
+    return (
+        f'<script async src="https://www.googletagmanager.com/gtag/js?id={mid}"></script>\n'
+        "  <script>\n"
+        "    window.dataLayer = window.dataLayer || [];\n"
+        "    function gtag(){dataLayer.push(arguments);}\n"
+        "    gtag('js', new Date());\n"
+        f"    gtag('config', '{mid}');\n"
+        "  </script>"
+    )
+
+
+def ga4_block() -> str:
+    return f"<!-- GA4_CODE_START -->{ga4_snippet()}<!-- GA4_CODE_END -->"
+
+
 # ── 공통 HTML 조각 ───────────────────────────────────────────────────
 
 def nav_html(prefix: str, current: str = "") -> str:
@@ -429,6 +477,8 @@ def render_post_page(post: dict, body_html: str, faq: list[dict]) -> str:
   <link rel="alternate" type="application/rss+xml" title="{SITE_NAME} 가이드" href="../feed.xml">
 {ld_html}
   {adsense_block()}
+  {gsc_block()}
+  {ga4_block()}
 </head>
 <body>
   <a class="skip-link" href="#main">본문으로 바로가기</a>

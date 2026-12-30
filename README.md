@@ -22,7 +22,7 @@
 | `data/posts.json` | 발행된 글 메타데이터 인덱스 |
 | `data/facts_2027.md` | **사실 확인 시트** — 글 작성·QA가 참고하는 2027년 법령·수치 (기준일 2026-12-29) |
 | `scripts/generate_post.py` | 주제 선택 → (필요 시 리필) → Claude 작성 → 자동 QA → 발행/스킵 |
-| `scripts/build_site.py` | 블로그 목록 · 최신 글 · sitemap · robots · feed · AdSense 코드 자리 갱신 |
+| `scripts/build_site.py` | 블로그 목록 · 최신 글 · sitemap · robots · feed · AdSense/GA4/서치콘솔 코드 자리 갱신 |
 | `scripts/site_lib.py` | 공통 렌더링/HTML 정리(허용 태그만 남김)/입출력 |
 | `.github/workflows/auto-post.yml` | 하루 2편 자동 발행 워크플로 |
 | `.github/workflows/build-site.yml` | 사이트만 다시 빌드 (AdSense 코드 반영 등) |
@@ -93,6 +93,12 @@
 - 승인 뒤: 저장소에 **`data/adsense_client.txt`** 파일을 새로 만들어 `ca-pub-1234567890123456`처럼 **한 줄만** 적고 커밋 → `Build Site` 워크플로가 자동 실행되어 모든 페이지 `<head>`에 AdSense 스크립트가 삽입됩니다. (수동으로 하려면 `Actions → Build Site → Run workflow`)
 - `ads.txt`는 도메인 루트(`ishu4776-spec.github.io/ads.txt`)에 있어야 해서 프로젝트 페이지에는 둘 수 없습니다. 커스텀 도메인을 붙인 뒤 루트 저장소나 도메인에 추가하세요.
 - 광고 게재 전에 `privacy.html`의 3항 안내와 `about.html` 운영 문구를 한 번 더 확인해 주세요.
+
+### GA4 · 구글 서치콘솔 (코드 자리 준비됨)
+- 아직 **가짜 측정 ID·인증 값은 들어 있지 않습니다.** 모든 페이지 `<head>`의 `<!-- ADSENSE_CODE_END -->` 직후에 `<!-- GSC_VERIFY_START --><!-- GSC_VERIFY_END -->` · `<!-- GA4_CODE_START --><!-- GA4_CODE_END -->` 빈 자리가 있습니다.
+- **GA4**: 저장소에 **`data/ga4_measurement_id.txt`** 파일을 만들어 `G-ABC123DEF4`처럼 측정 ID **한 줄만** 적고 커밋 → 다음 빌드(`build_site.py`) 때 모든 페이지에 gtag.js 스니펫이 삽입됩니다.
+- **서치콘솔**: **`data/gsc_verification.txt`** 파일에 메타 태그의 `content` 값(토큰)만 **한 줄** 적고 커밋 → 모든 페이지에 `<meta name="google-site-verification" content="…">` 가 삽입됩니다.
+- GA4를 붙일 때 `privacy.html`에 분석 쿠키(GA4) 안내 문구를 함께 추가하세요.
 
 ### 문의 이메일
 - 현재 문의는 `contact.html`의 **GitHub Issues** 링크로 받습니다(가짜 이메일을 넣지 않기 위해서입니다).
