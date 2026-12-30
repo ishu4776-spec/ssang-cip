@@ -105,7 +105,10 @@
         "2000cc 자동차세"
       ],
       "brief": "1,000cc 이하 80원, 1,600cc 이하 140원, 1,600cc 초과 200원 표를 기준으로 1,000·1,598·1,999·2,497cc 대표 차량의 연세액(지방교육세 포함)과 1월 연납 공제액을 표로 비교.",
-      "published": false
+      "published": true,
+      "status": "published",
+      "published_at": "2026-12-30T13:56:57+09:00",
+      "post_slug": "car-tax-by-engine-size-2027"
     },
     {
       "id": "t07",
