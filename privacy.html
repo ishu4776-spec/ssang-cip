@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>개인정보처리방침 | 차계산랩</title>
-  <meta name="description" content="차계산랩의 개인정보처리방침입니다. 계산기 입력값은 브라우저에서만 처리되며 서버로 전송·저장되지 않습니다. 쿠키와 향후 Google AdSense 광고 게재 시의 안내를 포함합니다.">
+  <meta name="description" content="차계산랩의 개인정보처리방침입니다. 계산기 입력값은 브라우저에서만 처리되며 서버로 전송·저장되지 않습니다. Google Analytics(GA4) 방문 통계와 쿠키, 향후 Google AdSense 광고 게재 시의 안내를 포함합니다.">
   <link rel="canonical" href="https://ishu4776-spec.github.io/ssang-cip/privacy.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="차계산랩">
@@ -15,7 +15,13 @@
   <link rel="stylesheet" href="assets/style.css">
   <!-- ADSENSE_CODE_START --><!-- ADSENSE_CODE_END -->
   <!-- GSC_VERIFY_START --><meta name="google-site-verification" content="BKaLWEVl-5b0jQbl1-wlN1XAotGUQZra6XLcIpLUlAw"><!-- GSC_VERIFY_END -->
-  <!-- GA4_CODE_START --><!-- GA4_CODE_END -->
+  <!-- GA4_CODE_START --><script async src="https://www.googletagmanager.com/gtag/js?id=G-BR00P8H5XL"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-BR00P8H5XL');
+  </script><!-- GA4_CODE_END -->
 </head>
 <body>
   <a class="skip-link" href="#main">본문으로 바로가기</a>
@@ -38,25 +44,36 @@
   <main id="main" class="wrap">
     <article class="card prose">
       <h1>개인정보처리방침</h1>
-      <p class="lead">시행일: 2026년 12월 29일 · 차계산랩(이하 "사이트")은 이용자의 개인정보를 중요하게 생각하며, 관련 법령을 준수합니다.</p>
+      <p class="lead">시행일: 2026년 12월 30일 · 차계산랩(이하 "사이트")은 이용자의 개인정보를 중요하게 생각하며, 관련 법령을 준수합니다.</p>
 
       <h2>1. 수집하는 정보</h2>
       <p>사이트의 <strong>계산기(자동차세 연납·취득세·신차 할부)에 입력한 값은 이용자의 브라우저 안에서만 계산되며, 서버로 전송되거나 저장되지 않습니다.</strong> 회원가입, 로그인, 댓글 기능은 없습니다.</p>
       <ul>
         <li><strong>자동 수집 정보</strong>: 사이트는 GitHub Pages를 통해 제공되므로, 페이지 요청 시 GitHub 등 호스팅 제공자가 접속 IP, 접속 시각, 브라우저 정보(User-Agent), 요청 페이지 등을 서버 로그로 기록할 수 있습니다. 이는 보안·운영 목적의 표준 로그이며 사이트 운영자가 별도로 개인을 식별하는 데 사용하지 않습니다.</li>
-        <li><strong>쿠키</strong>: 사이트 자체는 로그인·추적용 쿠키를 설정하지 않습니다. 다만 아래 3항의 광고 게재 시 제3자(Google)가 쿠키를 사용할 수 있습니다.</li>
+        <li><strong>쿠키</strong>: 사이트 자체는 로그인·추적용 쿠키를 설정하지 않습니다. 다만 아래 3항의 Google Analytics(방문 통계)와 향후 광고 게재 시 제3자(Google)가 쿠키를 사용할 수 있습니다.</li>
         <li><strong>이용자가 직접 보내는 문의</strong>: 문의 페이지를 통해 이용자가 자발적으로 남긴 내용(이메일 주소, 문의 내용 등)은 문의 응대 목적으로만 사용합니다.</li>
       </ul>
 
       <h2>2. 정보의 이용 목적</h2>
       <ul>
-        <li>사이트 제공, 보안 유지, 오류 확인 및 서비스 개선</li>
+        <li>사이트 제공, 보안 유지, 오류 확인, 방문 통계 분석 및 서비스 개선</li>
         <li>이용자 문의에 대한 응대</li>
         <li>법령상 의무 이행</li>
       </ul>
 
-      <h2>3. 제3자 서비스 및 광고(Google AdSense)</h2>
-      <p>사이트에는 향후 <strong>Google AdSense</strong> 등 제3자 광고가 게재될 수 있습니다. 광고가 게재되는 경우 다음 내용이 적용됩니다.</p>
+      <h2>3. 제3자 서비스(Google Analytics·Google AdSense)</h2>
+      <p>사이트는 방문 통계 분석을 위해 <strong>Google Analytics(GA4)</strong>를 사용하며, 향후 <strong>Google AdSense</strong> 등 제3자 광고가 게재될 수 있습니다. 각 서비스에는 다음 내용이 적용됩니다.</p>
+
+      <h3>방문 통계(Google Analytics)</h3>
+      <ul>
+        <li>사이트는 방문 페이지, 유입 경로, 접속 일시, 대략적인 접속 지역·기기·브라우저 등 접속 환경 정보를 통계 목적으로 수집·분석하기 위해 Google Analytics(GA4, 측정 ID G-BR00P8H5XL)를 사용합니다.</li>
+        <li>Google Analytics는 이용자의 브라우저에 쿠키를 설정하며, 수집되는 정보는 통계 분석 목적에만 사용되고 사이트 운영자가 이를 통해 개별 이용자를 식별하지 않습니다. 계산기에 입력한 값은 Google Analytics로 전송되지 않습니다.</li>
+        <li>이용자는 브라우저 설정에서 쿠키를 차단하거나 <a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow noopener" target="_blank">Google Analytics 차단 부가기능</a>을 설치하여 방문 통계 수집을 거부할 수 있습니다.</li>
+        <li>Google의 데이터 처리에 관한 자세한 내용은 <a href="https://policies.google.com/privacy" rel="nofollow noopener" target="_blank">Google 개인정보처리방침</a>을 참고하세요.</li>
+      </ul>
+
+      <h3>광고 게재(Google AdSense)</h3>
+      <p>광고가 게재되는 경우 다음 내용이 적용됩니다.</p>
       <ul>
         <li>Google을 포함한 제3자 광고 사업자는 쿠키를 사용하여 이용자가 이 사이트 또는 다른 웹사이트를 방문한 기록을 기반으로 광고를 표시할 수 있습니다.</li>
         <li>Google의 광고 쿠키를 통해 Google과 파트너는 이용자의 관심사에 맞는 광고를 제공할 수 있습니다.</li>
@@ -69,10 +86,11 @@
       <ul>
         <li>문의 내용은 응대 완료 후 지체 없이 파기합니다. 다만 법령에서 보존을 요구하는 경우 해당 기간 동안 보관합니다.</li>
         <li>호스팅 제공자의 접속 로그는 해당 제공자의 정책에 따라 보관·파기됩니다.</li>
+        <li>Google Analytics의 쿠키와 방문 통계 데이터는 Google의 정책에 따라 보관·파기됩니다.</li>
       </ul>
 
       <h2>5. 제3자 제공 및 처리 위탁</h2>
-      <p>사이트는 이용자의 개인정보를 제3자에게 판매하지 않습니다. 법령에 따른 요청이 있거나 이용자가 동의한 경우를 제외하고는 제3자에게 제공하지 않습니다. 사이트는 GitHub Pages(호스팅), 향후 광고 게재 시 Google(광고)을 이용할 수 있습니다.</p>
+      <p>사이트는 이용자의 개인정보를 제3자에게 판매하지 않습니다. 법령에 따른 요청이 있거나 이용자가 동의한 경우를 제외하고는 제3자에게 제공하지 않습니다. 사이트는 GitHub Pages(호스팅), 방문 통계 분석을 위해 Google Analytics(Google), 향후 광고 게재 시 Google(광고)을 이용할 수 있습니다.</p>
 
       <h2>6. 이용자의 권리</h2>
       <p>이용자는 자신과 관련된 정보의 열람·정정·삭제·처리 정지를 요구할 수 있습니다. 문의 페이지를 통해 요청해 주시면 지체 없이 처리합니다.</p>
