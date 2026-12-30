@@ -88,7 +88,10 @@
         "3년차 5%"
       ],
       "brief": "3년차 5%부터 12년차 50%까지 경감 공식과 최초 등록 연월에 따른 1·2기분 차령 계산(시행령 제122조)을 예시와 함께 설명. 7~12월 등록 차량의 반기별 차령 차이 강조.",
-      "published": false
+      "published": true,
+      "status": "published",
+      "published_at": "2026-12-30T13:23:32+09:00",
+      "post_slug": "car-tax-age-reduction-guide"
     },
     {
       "id": "t06",
