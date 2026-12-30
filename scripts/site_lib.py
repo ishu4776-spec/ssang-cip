@@ -291,6 +291,21 @@ def gsc_block() -> str:
     return f"<!-- GSC_VERIFY_START -->{gsc_snippet()}<!-- GSC_VERIFY_END -->"
 
 
+def naver_snippet() -> str:
+    """data/naver_verification.txt에 네이버 서치어드바이저 인증 토큰(content 값) 한 줄이 있으면 메타 태그를 돌려준다."""
+    val = _first_line(DATA_DIR / "naver_verification.txt")
+    if not val:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{10,128}", val):
+        print("[warn] data/naver_verification.txt 형식이 올바르지 않습니다 (content 값 토큰 한 줄만). 무시합니다.")
+        return ""
+    return f'<meta name="naver-site-verification" content="{val}">'
+
+
+def naver_block() -> str:
+    return f"<!-- NAVER_VERIFY_START -->{naver_snippet()}<!-- NAVER_VERIFY_END -->"
+
+
 def ga4_snippet() -> str:
     """data/ga4_measurement_id.txt에 G-… 한 줄이 있으면 GA4 gtag.js 스크립트를 돌려준다."""
     mid = _first_line(DATA_DIR / "ga4_measurement_id.txt")
@@ -478,6 +493,7 @@ def render_post_page(post: dict, body_html: str, faq: list[dict]) -> str:
 {ld_html}
   {adsense_block()}
   {gsc_block()}
+  {naver_block()}
   {ga4_block()}
 </head>
 <body>

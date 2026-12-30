@@ -6,7 +6,7 @@ data/posts.json 을 읽어 다음을 다시 만든다.
   - index.html 의 최신 글 영역 (<!-- LATEST_POSTS_START --> ~ <!-- LATEST_POSTS_END -->)
   - sitemap.xml, robots.txt, feed.xml
   - 모든 HTML의 AdSense 코드 자리 (data/adsense_client.txt 가 있을 때)
-  - 모든 HTML의 GA4 · 서치콘솔 자리 (data/ga4_measurement_id.txt · data/gsc_verification.txt 가 있을 때)
+  - 모든 HTML의 GA4 · 서치콘솔 · 네이버 서치어드바이저 자리 (data/ga4_measurement_id.txt · data/gsc_verification.txt · data/naver_verification.txt 가 있을 때)
 표준 라이브러리만 사용한다.
 """
 from __future__ import annotations
@@ -28,6 +28,7 @@ LATEST_LIMIT = 6
 ADSENSE_RE = re.compile(r"<!-- ADSENSE_CODE_START -->.*?<!-- ADSENSE_CODE_END -->", re.DOTALL)
 GA4_RE = re.compile(r"<!-- GA4_CODE_START -->.*?<!-- GA4_CODE_END -->", re.DOTALL)
 GSC_RE = re.compile(r"<!-- GSC_VERIFY_START -->.*?<!-- GSC_VERIFY_END -->", re.DOTALL)
+NAVER_RE = re.compile(r"<!-- NAVER_VERIFY_START -->.*?<!-- NAVER_VERIFY_END -->", re.DOTALL)
 
 
 def _write(path: Path, text: str) -> None:
@@ -99,6 +100,7 @@ def write_blog_index(posts: list[dict]) -> None:
   </script>
   {lib.adsense_block()}
   {lib.gsc_block()}
+  {lib.naver_block()}
   {lib.ga4_block()}
 </head>
 <body>
@@ -236,12 +238,14 @@ def apply_adsense() -> int:
     return changed
 
 
-def apply_analytics() -> tuple[int, int]:
-    """GA4 · 서치콘솔 코드 자리를 data/*.txt 최신 내용으로 갱신한다. (ga4_updated, gsc_updated)"""
+def apply_analytics() -> tuple[int, int, int]:
+    """GA4 · 서치콘솔 · 네이버 서치어드바이저 코드 자리를 data/*.txt 최신 내용으로 갱신한다. (ga4_updated, gsc_updated, naver_updated)"""
     ga4 = lib.ga4_block()
     gsc = lib.gsc_block()
+    naver = lib.naver_block()
     ga4_changed = 0
     gsc_changed = 0
+    naver_changed = 0
     targets = [ROOT / "index.html", ROOT / "about.html", ROOT / "privacy.html", ROOT / "contact.html",
                lib.BLOG_DIR / "index.html"]
     targets += sorted((lib.POSTS_DIR).glob("*.html"))
@@ -261,9 +265,15 @@ def apply_analytics() -> tuple[int, int]:
             new_text = GSC_RE.sub(lambda _m: gsc, new_text)
             if new_text != before:
                 gsc_changed += 1
+        old_naver = NAVER_RE.search(new_text)
+        if old_naver:
+            before = new_text
+            new_text = NAVER_RE.sub(lambda _m: naver, new_text)
+            if new_text != before:
+                naver_changed += 1
         if new_text != text:
             _write(path, new_text)
-    return ga4_changed, gsc_changed
+    return ga4_changed, gsc_changed, naver_changed
 
 
 def commit_and_push_if_ci() -> None:
@@ -308,8 +318,8 @@ def main() -> int:
     write_robots()
     write_feed(posts)
     ads = apply_adsense()
-    ga4_updated, gsc_updated = apply_analytics()
-    print(f"[build_site] posts={len(posts)} blog=blog/index.html sitemap=sitemap.xml robots=robots.txt feed=feed.xml adsense_updated={ads} ga4_updated={ga4_updated} gsc_updated={gsc_updated}")
+    ga4_updated, gsc_updated, naver_updated = apply_analytics()
+    print(f"[build_site] posts={len(posts)} blog=blog/index.html sitemap=sitemap.xml robots=robots.txt feed=feed.xml adsense_updated={ads} ga4_updated={ga4_updated} gsc_updated={gsc_updated} naver_updated={naver_updated}")
     commit_and_push_if_ci()
     return 0
 
