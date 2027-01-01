@@ -693,6 +693,13 @@ class CalculatorJsTests(unittest.TestCase):
             self.assertIn(calc, block, fn)
         self.assertIn("initInlineCalcs", src)
 
+    def test_rate_percent_formatting_avoids_float_noise(self):
+        # 0.07 * 100 === 7.000000000000001 같은 부동소수점 잔재가 화면에 찍히지 않도록 formatPct 를 거친다
+        self.assertIn("formatPct(res.rate)", self.src)
+        self.assertNotIn("(res.rate * 100)", self.src)
+        self.assertEqual(self.ctx.eval("(0.07 * 100).toFixed(1).replace(/\\.0$/, '')"), "7")
+        self.assertEqual(self.ctx.eval("(0.01 * 100).toFixed(1).replace(/\\.0$/, '')"), "1")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

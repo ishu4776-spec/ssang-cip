@@ -21,6 +21,10 @@
     return isFinite(n) ? n : fallback;
   }
 
+  function formatPct(value) {
+    return (value * 100).toFixed(1).replace(/\.0$/, '');
+  }
+
   function formatWon(value) {
     var n = Math.round(toNumber(value, 0));
     try {
@@ -399,7 +403,7 @@
 
       setText('aq-payable', formatWon(res.payable));
       setText('aq-base', formatWon(res.taxBase));
-      setText('aq-acq', formatWon(res.acqTax) + ' (' + (res.rate * 100) + '%)');
+      setText('aq-acq', formatWon(res.acqTax) + ' (' + formatPct(res.rate) + '%)');
       setText('aq-edu', formatWon(res.eduTax) + ' (' + (res.eduRate * 100).toFixed(1) + '%)');
       setText('aq-reduction', res.reduction > 0 ? '−' + formatWon(res.reduction) : '0원');
       setText('aq-reduction-label', res.reductionLabel);
@@ -577,9 +581,11 @@
       { value: 'ice', label: '비영업용 승용차 (배기량 기준)' },
       { value: 'ev', label: '전기 승용차 (정액 100,000원)' }
     ], d.vehicle || 'ice');
+    vehicleSel.setAttribute('aria-label', '차량 유형');
     form.appendChild(makeField('차량 유형', vehicleSel));
 
     var ccInput = makeInput(d.cc !== undefined ? d.cc : 1598, { inputmode: 'numeric', min: 0, max: 10000, step: 1 });
+    ccInput.setAttribute('aria-label', '배기량 (cc)');
     var ccField = makeField('배기량', inputWrap(ccInput, 'cc'));
     form.appendChild(ccField);
 
@@ -588,7 +594,9 @@
     var monthOpts = [];
     for (var m = 1; m <= 12; m++) monthOpts.push({ value: m, label: m + '월' });
     var regYearSel = makeSelect(yearOpts, d.regYear || 2026);
+    regYearSel.setAttribute('aria-label', '최초 등록 연도');
     var regMonthSel = makeSelect(monthOpts, d.regMonth || 3);
+    regMonthSel.setAttribute('aria-label', '최초 등록 월');
     var regField = el('label', 'ic-field');
     regField.appendChild(el('span', 'ic-label', '최초 등록 연·월 (차령 경감용)'));
     var regPair = makePair();
@@ -603,6 +611,7 @@
       { value: 6, label: '6월 연납 — 약 2.5% 공제' },
       { value: 9, label: '9월 연납 — 약 1.25% 공제' }
     ], d.month || 1);
+    monthSel.setAttribute('aria-label', '연납 시기');
     form.appendChild(makeField('연납 시기 (2027년)', monthSel));
 
     var resBox = makeResult('연납 후 납부액');
@@ -641,12 +650,14 @@
     var form = el('div', 'ic-form');
 
     var priceInput = makeInput(d.price !== undefined ? d.price : 44000000, { inputmode: 'numeric', min: 0, step: 100000 });
+    priceInput.setAttribute('aria-label', '차량 가격');
     form.appendChild(makeField('차량 가격', inputWrap(priceInput, '원')));
 
     var modeSel = makeSelect([
       { value: 'incl', label: '부가세 포함 판매가격 (출고가)' },
       { value: 'excl', label: '부가세 제외 (과세표준 직접 입력)' }
     ], d.priceMode || 'incl');
+    modeSel.setAttribute('aria-label', '가격 기준');
     form.appendChild(makeField('가격 기준', modeSel));
 
     var typeSel = makeSelect([
@@ -654,6 +665,7 @@
       { value: 'compact', label: '경형 승용차 — 4%' },
       { value: 'commercial', label: '비영업용 승합·화물차 — 5%' }
     ], d.vehicleType || 'passenger');
+    typeSel.setAttribute('aria-label', '차종');
     form.appendChild(makeField('차종', typeSel));
 
     var ecoSel = makeSelect([
@@ -662,6 +674,7 @@
       { value: 'ev', label: '전기차' },
       { value: 'hydrogen', label: '수소전기차' }
     ], d.eco || 'none');
+    ecoSel.setAttribute('aria-label', '친환경차 구분');
     form.appendChild(makeField('친환경차 구분', ecoSel));
 
     var resBox = makeResult('예상 납부액 (취득세 + 지방교육세)');
@@ -679,7 +692,7 @@
       });
       resBox.big.textContent = formatWon(res.payable);
       baseDd.textContent = formatWon(res.taxBase);
-      acqDd.textContent = formatWon(res.acqTax) + ' (' + (res.rate * 100) + '%)';
+      acqDd.textContent = formatWon(res.acqTax) + ' (' + formatPct(res.rate) + '%)';
       eduDd.textContent = formatWon(res.eduTax) + ' (' + (res.eduRate * 100).toFixed(1) + '%)';
       redDd.textContent = res.reduction > 0 ? '−' + formatWon(res.reduction) : '0원';
 
@@ -701,17 +714,21 @@
     var form = el('div', 'ic-form');
 
     var priceInput = makeInput(d.price !== undefined ? d.price : 30000000, { inputmode: 'numeric', min: 0, step: 100000 });
+    priceInput.setAttribute('aria-label', '차량 가격');
     form.appendChild(makeField('차량 가격', inputWrap(priceInput, '원')));
 
     var downInput = makeInput(d.down !== undefined ? d.down : 5000000, { inputmode: 'numeric', min: 0, step: 100000 });
+    downInput.setAttribute('aria-label', '선수금·보조금');
     form.appendChild(makeField('선수금 · 보조금', inputWrap(downInput, '원')));
 
     var rateInput = makeInput(d.ratePct !== undefined ? d.ratePct : 5, { inputmode: 'decimal', min: 0, max: 30, step: 0.1 });
+    rateInput.setAttribute('aria-label', '연 금리');
     form.appendChild(makeField('연 금리', inputWrap(rateInput, '%')));
 
     var monthSel = makeSelect([12, 24, 36, 48, 60, 72].map(function (n) {
       return { value: n, label: n + '개월' };
     }), d.months || 60);
+    monthSel.setAttribute('aria-label', '할부 기간');
     form.appendChild(makeField('할부 기간', monthSel));
 
     var resBox = makeResult('월 납입금 (원리금균등)');
