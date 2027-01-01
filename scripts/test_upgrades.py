@@ -552,6 +552,21 @@ class ExistingPostsUpgradeTests(unittest.TestCase):
             self.assertEqual(errs, [], slug)
             self.assertEqual(rebuilt, body, slug)
 
+    def test_sync_head_adds_og_meta_when_missing(self):
+        # CI(Pillow 없음)에서 OG 메타 없이 발행된 글도, PNG 가 생긴 뒤 sync_head 로 메타를 채울 수 있어야 한다
+        post = next(p for p in lib.load_posts() if p["slug"] == "2027-car-tax-annual-prepay-guide")
+        t = (lib.POSTS_DIR / f"{post['slug']}.html").read_text(encoding="utf-8")
+        stripped = re.sub(r'  <meta property="og:image"[\s\S]*?<meta name="twitter:image"[^>]*>\n?', '', t, count=1)
+        stripped = stripped.replace('  <script defer src="../assets/calculators.js"></script>\n', '')
+        self.assertNotIn('property="og:image"', stripped)
+        synced = au.sync_head(stripped, post)
+        self.assertIn(
+            f'<meta property="og:image" content="https://ishu4776-spec.github.io/ssang-cip/assets/og/{post["slug"]}.png">', synced)
+        self.assertIn('<meta name="twitter:card" content="summary_large_image">', synced)
+        self.assertIn('<script defer src="../assets/calculators.js"></script>', synced)
+        self.assertEqual(au.sync_head(synced, post), synced)
+        self.assertEqual(synced, t)
+
     def test_primary_visual_markers_still_intact(self):
         # apply_visuals --check 는 모든 글이 최신(0)이어야 한다
         self.assertEqual(av.main(["--check"]), 0)

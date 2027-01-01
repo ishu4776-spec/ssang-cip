@@ -330,6 +330,32 @@ def ensure_og_images(posts: list[dict]) -> dict:
     return stats
 
 
+def sync_og_meta(posts: list[dict]) -> int:
+    """OG PNG 가 있는데 글 <head> 에 og:image 메타가 빠져 있으면 채워 넣는다.
+
+    GitHub Actions 에서 Pillow 없이 발행된 글(og:image 메타 없음)을, Pillow 가 있는 환경에서
+    build_site.py 를 돌려 PNG 를 만든 뒤 메타 태그까지 맞춰 주기 위한 단계다(멱등).
+    """
+    try:
+        import apply_upgrades as au
+    except Exception:
+        return 0
+    changed = 0
+    for p in posts:
+        slug = p.get("slug")
+        if not slug:
+            continue
+        path = lib.POSTS_DIR / f"{slug}.html"
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        new_text = au.sync_head(text, p)
+        if new_text != text:
+            _write(path, new_text)
+            changed += 1
+    return changed
+
+
 def main() -> int:
     posts = lib.load_posts()
     write_blog_index(posts)
@@ -340,7 +366,8 @@ def main() -> int:
     ads = apply_adsense()
     ga4_updated, gsc_updated, naver_updated = apply_analytics()
     og_stats = ensure_og_images(posts)
-    print(f"[build_site] posts={len(posts)} blog=blog/index.html sitemap=sitemap.xml robots=robots.txt feed=feed.xml adsense_updated={ads} ga4_updated={ga4_updated} gsc_updated={gsc_updated} naver_updated={naver_updated} og_written={len(og_stats.get('written') or [])}")
+    heads = sync_og_meta(posts)
+    print(f"[build_site] posts={len(posts)} blog=blog/index.html sitemap=sitemap.xml robots=robots.txt feed=feed.xml adsense_updated={ads} ga4_updated={ga4_updated} gsc_updated={gsc_updated} naver_updated={naver_updated} og_written={len(og_stats.get('written') or [])} og_meta_updated={heads}")
     commit_and_push_if_ci()
     return 0
 
