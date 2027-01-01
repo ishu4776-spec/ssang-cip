@@ -13,7 +13,7 @@ LLM이 원시 <svg> 코드를 쓰지 않도록, 검증된 구조화 데이터(vi
 설계 원칙
   - 표준 라이브러리만 사용, 외부 API 호출 없음.
   - 모든 문자열은 HTML/XML 이스케이프한다(XSS 방지).
-  - viewBox 폭 440 기준으로 모바일(≈390px 화면, 카드 안쪽 ≈300px)에서도 글자가 읽히도록
+  - viewBox 폭 360 기준으로 모바일(≈390px 화면, 카드 안쪽 ≈300px)에서도 글자가 읽히도록
     큰 글씨와 넉넉한 줄바꿈을 사용하고, 한글 폭을 보수적으로 계산해 겹침·잘림을 막는다.
   - 스펙에 없는 숫자를 만들지 않는다. check_numbers()로 본문에 실제로 있는 숫자만 쓰였는지 검사한다.
 """
@@ -27,8 +27,8 @@ import sys
 from html.parser import HTMLParser
 
 # ── 팔레트 (assets/style.css 브랜드 토큰과 동일) ─────────────────────
-W = 440
-PAD = 12
+W = 360
+PAD = 10
 INK = "#0f172a"
 INK2 = "#334155"
 MUTED = "#64748b"
@@ -163,11 +163,11 @@ def _svg(height: int, title: str, aria: str, body: str) -> str:
 
 
 def _draw_title(title: str, top: int) -> tuple[list[str], int]:
-    lines = wrap_text(title, W - 2 * PAD, 19, bold=True)
+    lines = wrap_text(title, W - 2 * PAD, 18, bold=True)
     out = []
     for i, line in enumerate(lines):
-        out.append(_text(PAD, top + 20 + i * 25, line, 19, INK, 700))
-    return out, top + len(lines) * 25
+        out.append(_text(PAD, top + 19 + i * 24, line, 18, INK, 700))
+    return out, top + len(lines) * 24
 
 
 # ── 스키마 검증 ─────────────────────────────────────────────────────
@@ -378,37 +378,40 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
     title = spec["title"]
     title_svg, y = _draw_title(title, PAD)
     body = list(title_svg)
-    y += 12
+    y += 10
 
     has_sub = any(it.get("sub") for it in items)
-    row_h = 50 if has_sub else 42
+    row_h = 46 if has_sub else 38
 
-    disp_fs = 18
-    while disp_fs > 14 and max(text_width(it["display"], disp_fs, bold=True) for it in items) > 112:
+    disp_fs = 17
+    while disp_fs > 13 and max(text_width(it["display"], disp_fs, bold=True) for it in items) > 96:
         disp_fs -= 1
     max_disp = max(text_width(it["display"], disp_fs, bold=True) for it in items)
 
-    lab_fs = 17
+    lab_fs = 16
     max_lab = max(text_width(it["label"], lab_fs) for it in items)
-    if max_lab > 132:
-        lab_fs = max(12, int(lab_fs * 132 / max_lab))
+    if max_lab > 100:
+        lab_fs = max(12, int(lab_fs * 100 / max_lab))
+    sub_fs = 13
+    while sub_fs > 11 and max((text_width(it.get("sub", ""), sub_fs) for it in items), default=0) > 104:
+        sub_fs -= 1
 
-    track_x0 = PAD + 136
-    track_x1 = W - PAD - max_disp - 10
+    track_x0 = PAD + 108  # 118
+    track_x1 = W - PAD - max_disp - 8
     track_w = max(48.0, track_x1 - track_x0)
     max_v = max(it["value"] for it in items) or 1
 
     for i, it in enumerate(items):
         ry = y + i * row_h
-        bar_top = ry + (15 if has_sub else 13)
-        bar_h = 16
+        bar_top = ry + (13 if has_sub else 12)
+        bar_h = 14
         is_hl = highlight == i
         if has_sub:
-            body.append(_text(PAD, ry + 19, it["label"], lab_fs, INK, 600))
+            body.append(_text(PAD, ry + 17, it["label"], lab_fs, INK, 600))
             if it.get("sub"):
-                body.append(_text(PAD, ry + 36, it["sub"], 13, MUTED))
+                body.append(_text(PAD, ry + 33, it["sub"], sub_fs, MUTED))
         else:
-            body.append(_text(PAD, ry + 27, it["label"], lab_fs, INK, 600))
+            body.append(_text(PAD, ry + 25, it["label"], lab_fs, INK, 600))
         body.append(_rect(track_x0, bar_top, track_w, bar_h, rx=bar_h / 2, fill=TRACK))
         bw = round(it["value"] / max_v * track_w)
         if bw > 0:
@@ -419,7 +422,7 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
         body.append(_text(W - PAD, base_y, it["display"], disp_fs,
                           ACCENT_STRONG if is_hl else INK, 700, anchor="end"))
 
-    height = y + len(items) * row_h + PAD - 6
+    height = y + len(items) * row_h + PAD - 4
     aria = f"{title} 막대 비교 차트"
     return "".join(body), aria, height
 
@@ -444,26 +447,26 @@ def _render_vertical_bars(spec: dict) -> tuple[str, str, int]:
     title = spec["title"]
     title_svg, y = _draw_title(title, PAD)
     body = list(title_svg)
-    y += 20
+    y += 18
 
     max_v = max(it["value"] for it in items)
     axis_max = _nice_ceil(max_v)
     ticks = [0, axis_max * 0.5, axis_max]
     tick_labels = [f"{_fmt_axis(t)}{unit}" for t in ticks]
-    left = 10 + max(text_width(s, 13) for s in tick_labels) + 8
+    left = 10 + max(text_width(s, 14) for s in tick_labels) + 6
     x0, x1 = left, W - PAD
     plot_top = y + 14
-    plot_h = 168
+    plot_h = 150
     baseline = plot_top + plot_h
 
     for t, lab in zip(ticks, tick_labels):
         gy = baseline - (t / axis_max) * plot_h
         body.append(_line(x0, gy, x1, gy, LINE if t else LINE_STRONG, 1))
-        body.append(_text(x0 - 6, gy + 4.5, lab, 13, MUTED, anchor="end"))
+        body.append(_text(x0 - 6, gy + 5, lab, 14, MUTED, anchor="end"))
 
     n = len(items)
     slot = (x1 - x0) / n
-    bar_w = min(34.0, max(12.0, slot * 0.5))
+    bar_w = min(30.0, max(12.0, slot * 0.52))
     colors = ("#93c5fd", "#60a5fa", "#3b82f6", "#2563eb", "#1d4ed8")
     for i, it in enumerate(items):
         cx = x0 + slot * (i + 0.5)
@@ -474,15 +477,15 @@ def _render_vertical_bars(spec: dict) -> tuple[str, str, int]:
         if h <= 0:
             body.append(_line(cx - bar_w / 2, baseline - 1, cx + bar_w / 2, baseline - 1, LINE_STRONG, 2))
         else:
-            body.append(_rect(cx - bar_w / 2, by, bar_w, max(h, 4), rx=6, fill=color))
-        body.append(_text(cx, by - 8, it["display"], 16, INK, 700, anchor="middle"))
-        lfs = 16
+            body.append(_rect(cx - bar_w / 2, by, bar_w, max(h, 4), rx=5, fill=color))
+        body.append(_text(cx, by - 7, it["display"], 15, INK, 700, anchor="middle"))
+        lfs = 15
         lw = text_width(it["label"], lfs)
         if lw > slot - 6:
             lfs = max(11, int(lfs * (slot - 6) / lw))
-        body.append(_text(cx, baseline + 24, it["label"], lfs, INK2, 600, anchor="middle"))
+        body.append(_text(cx, baseline + 22, it["label"], lfs, INK2, 600, anchor="middle"))
 
-    height = baseline + 38
+    height = baseline + 34
     aria = f"{title} 세로 막대 차트"
     return "".join(body), aria, height
 
@@ -492,39 +495,39 @@ def _render_steps_flow(spec: dict) -> tuple[str, str, int]:
     title = spec["title"]
     title_svg, y = _draw_title(title, PAD)
     body = list(title_svg)
-    y += 12
+    y += 10
 
-    text_x = 62
-    text_max = W - PAD - text_x - 12  # 354
+    text_x = 52
+    text_max = W - PAD - text_x - 10  # 288
     n = len(steps)
     for i, st in enumerate(steps):
-        tlines = wrap_text(st.get("title", ""), text_max, 18, bold=True) if st.get("title") else []
-        dlines = wrap_text(st.get("desc", ""), text_max, 16) if st.get("desc") else []
+        tlines = wrap_text(st.get("title", ""), text_max, 16, bold=True) if st.get("title") else []
+        dlines = wrap_text(st.get("desc", ""), text_max, 15) if st.get("desc") else []
 
-        cursor = y + 13
+        cursor = y + 12
         if tlines:
-            cursor += len(tlines) * 23 + (3 if dlines else 0)
+            cursor += len(tlines) * 21 + (3 if dlines else 0)
         if dlines:
-            cursor += len(dlines) * 22
-        card_h = max(56, (cursor - y) + 11)
+            cursor += len(dlines) * 21
+        card_h = max(50, (cursor - y) + 11)
 
         if i > 0:
-            body.append(_line(38, y - 9, 38, y + 1, LINE_STRONG, 2))
+            body.append(_line(32, y - 9, 32, y + 1, LINE_STRONG, 2))
         last = i == n - 1
-        body.append(_rect(PAD, y, W - 2 * PAD, card_h, rx=12,
+        body.append(_rect(PAD, y, W - 2 * PAD, card_h, rx=11,
                           fill=ACCENT_SOFT if last else SURFACE, stroke=ACCENT_LINE if last else LINE, sw=1))
-        body.append(f'<circle cx="38" cy="{round(y + 26, 1)}" r="14" fill="{ACCENT}"/>')
-        body.append(_text(38, y + 26 + 5.5, str(i + 1), 16, "#ffffff", 700, anchor="middle"))
+        body.append(f'<circle cx="32" cy="{round(y + 24, 1)}" r="13" fill="{ACCENT}"/>')
+        body.append(_text(32, y + 24 + 5.2, str(i + 1), 15, "#ffffff", 700, anchor="middle"))
 
-        cy = y + 13
+        cy = y + 12
         for line in tlines:
-            body.append(_text(text_x, cy + 18, line, 18, INK, 700))
-            cy += 23
+            body.append(_text(text_x, cy + 17, line, 16, INK, 700))
+            cy += 21
         if tlines and dlines:
             cy += 3
         for line in dlines:
-            body.append(_text(text_x, cy + 16, line, 16, INK2, 400))
-            cy += 22
+            body.append(_text(text_x, cy + 16, line, 15, INK2, 400))
+            cy += 21
         y += card_h
         if not last:
             y += 10
@@ -538,53 +541,53 @@ def _render_breakdown(spec: dict) -> tuple[str, str, int]:
     title = spec["title"]
     title_svg, y = _draw_title(title, PAD)
     body = list(title_svg)
-    y += 10
+    y += 8
 
     expr = spec.get("expression")
     if expr:
-        elines = wrap_text(expr, W - 2 * PAD - 28, 16, bold=True)
-        box_h = len(elines) * 22 + 16
-        body.append(_rect(PAD, y, W - 2 * PAD, box_h, rx=10, fill=ACCENT_SOFT))
+        elines = wrap_text(expr, W - 2 * PAD - 22, 15, bold=True)
+        box_h = len(elines) * 21 + 14
+        body.append(_rect(PAD, y, W - 2 * PAD, box_h, rx=9, fill=ACCENT_SOFT))
         for i, line in enumerate(elines):
-            body.append(_text(W / 2, y + 8 + 16 + i * 22, line, 16, ACCENT_STRONG, 700, anchor="middle"))
-        y += box_h + 10
+            body.append(_text(W / 2, y + 7 + 15 + i * 21, line, 15, ACCENT_STRONG, 700, anchor="middle"))
+        y += box_h + 8
 
     rows = spec["rows"]
     for row in rows:
         tone = row.get("tone", "plain")
-        llines = wrap_text(row["label"], 236, 16)
-        vfs = 17
-        while vfs > 13 and text_width(row["value"], vfs, bold=True) > 168:
+        llines = wrap_text(row["label"], 200, 15)
+        vfs = 16
+        while vfs > 12 and text_width(row["value"], vfs, bold=True) > 128:
             vfs -= 1
-        vlines = wrap_text(row["value"], 168, vfs, bold=True)
+        vlines = wrap_text(row["value"], 128, vfs, bold=True)
         nlines = max(len(llines), len(vlines))
-        rh = nlines * 21 + 14
+        rh = nlines * 20 + 12
         if tone == "save":
-            body.append(_rect(8, y, W - 16, rh - 2, rx=10, fill=AMBER_SOFT))
+            body.append(_rect(6, y, W - 12, rh - 2, rx=9, fill=AMBER_SOFT))
             vcolor = AMBER
         elif tone == "total":
-            body.append(_rect(8, y, W - 16, rh - 2, rx=10, fill=ACCENT_SOFT))
+            body.append(_rect(6, y, W - 12, rh - 2, rx=9, fill=ACCENT_SOFT))
             vcolor = ACCENT_STRONG
         else:
             vcolor = INK
         for i, line in enumerate(llines):
-            body.append(_text(18, y + 20 + i * 21, line, 16, INK2 if tone == "plain" else INK, 600))
+            body.append(_text(14, y + 18 + i * 20, line, 15, INK2 if tone == "plain" else INK, 600))
         for i, line in enumerate(vlines):
-            body.append(_text(W - 18, y + 20 + i * 21, line, vfs, vcolor, 700, anchor="end"))
+            body.append(_text(W - 14, y + 18 + i * 20, line, vfs, vcolor, 700, anchor="end"))
         if tone == "plain":
-            body.append(_line(16, y + rh - 1, W - 16, y + rh - 1, LINE, 1, dash="3 5"))
+            body.append(_line(12, y + rh - 1, W - 12, y + rh - 1, LINE, 1, dash="3 5"))
         y += rh
 
     result = spec.get("result")
     if result:
-        y += 6
-        band_h = 48
-        body.append(_rect(PAD, y, W - 2 * PAD, band_h, rx=12, fill=ACCENT))
-        body.append(_text(26, y + 30, result["label"], 16, "#ffffff", 600))
-        rfs = 20
-        while rfs > 15 and text_width(result["value"], rfs, bold=True) > 200:
+        y += 5
+        band_h = 44
+        body.append(_rect(PAD, y, W - 2 * PAD, band_h, rx=11, fill=ACCENT))
+        body.append(_text(22, y + 28, result["label"], 15, "#ffffff", 600))
+        rfs = 19
+        while rfs > 14 and text_width(result["value"], rfs, bold=True) > 176:
             rfs -= 1
-        body.append(_text(W - 26, y + 31, result["value"], rfs, "#ffffff", 800, anchor="end"))
+        body.append(_text(W - 22, y + 29, result["value"], rfs, "#ffffff", 800, anchor="end"))
         y += band_h
 
     height = y + PAD + 2

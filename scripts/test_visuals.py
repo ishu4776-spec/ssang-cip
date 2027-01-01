@@ -177,7 +177,7 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(root.tag, "{http://www.w3.org/2000/svg}svg")
             self.assertEqual(root.attrib.get("role"), "img")
             self.assertTrue(root.attrib.get("aria-label"))
-            self.assertTrue(root.attrib.get("viewBox", "").startswith("0 0 440 "))
+            self.assertTrue(root.attrib.get("viewBox", "").startswith("0 0 360 "))
             ns = "{http://www.w3.org/2000/svg}"
             self.assertIsNotNone(root.find(f"{ns}title"))
             self.assertTrue(svg.startswith("<svg "))
@@ -230,7 +230,8 @@ class RenderTests(unittest.TestCase):
         for spec in (_spec_bar(), _spec_vbars(), _spec_steps(), _spec_breakdown()):
             clean, _ = visuals.validate_visual(spec)
             svg = visuals.render_svg(clean)
-            height = int(re.search(r'viewBox="0 0 440 (\d+)"', svg).group(1))
+            m0 = re.search(r'viewBox="0 0 (\d+) (\d+)"', svg)
+            vb_w, height = int(m0.group(1)), int(m0.group(2))
             for m in re.finditer(
                 r'<text x="([\d.\-]+)" y="([\d.\-]+)" font-size="(\d+)" font-weight="(\d+)" '
                 r'fill="[^"]+" text-anchor="(\w+)">(.*?)</text>', svg):
@@ -245,7 +246,7 @@ class RenderTests(unittest.TestCase):
                 else:
                     left, right = x - tw, x
                 self.assertGreaterEqual(left, 0, txt)
-                self.assertLessEqual(right, 441, txt)
+                self.assertLessEqual(right, vb_w + 1, txt)
                 self.assertGreater(y, 8, txt)
                 self.assertLessEqual(y, height, txt)
 
