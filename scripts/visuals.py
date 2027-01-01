@@ -381,7 +381,7 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
     y += 10
 
     has_sub = any(it.get("sub") for it in items)
-    row_h = 48 if has_sub else 38
+    row_h = 50 if has_sub else 38
 
     disp_fs = 17
     while disp_fs > 13 and max(text_width(it["display"], disp_fs, bold=True) for it in items) > 96:
@@ -392,7 +392,7 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
     max_lab = max(text_width(it["label"], lab_fs) for it in items)
     if max_lab > 100:
         lab_fs = max(12, int(lab_fs * 100 / max_lab))
-    sub_fs = 13
+    sub_fs = 14
     while sub_fs > 11 and max((text_width(it.get("sub", ""), sub_fs) for it in items), default=0) > 104:
         sub_fs -= 1
 
@@ -403,13 +403,13 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
 
     for i, it in enumerate(items):
         ry = y + i * row_h
-        bar_top = ry + (15 if has_sub else 12)
+        bar_top = ry + (16 if has_sub else 12)
         bar_h = 14
         is_hl = highlight == i
         if has_sub:
             body.append(_text(PAD, ry + 18, it["label"], lab_fs, INK, 600))
             if it.get("sub"):
-                body.append(_text(PAD, ry + 36, it["sub"], sub_fs, MUTED))
+                body.append(_text(PAD, ry + 39, it["sub"], sub_fs, MUTED))
         else:
             body.append(_text(PAD, ry + 25, it["label"], lab_fs, INK, 600))
         body.append(_rect(track_x0, bar_top, track_w, bar_h, rx=bar_h / 2, fill=TRACK))
