@@ -166,8 +166,8 @@ def _draw_title(title: str, top: int) -> tuple[list[str], int]:
     lines = wrap_text(title, W - 2 * PAD, 18, bold=True)
     out = []
     for i, line in enumerate(lines):
-        out.append(_text(PAD, top + 19 + i * 26, line, 18, INK, 700))
-    return out, top + len(lines) * 26
+        out.append(_text(PAD, top + 19 + i * 27, line, 18, INK, 700))
+    return out, top + len(lines) * 27
 
 
 # ── 스키마 검증 ─────────────────────────────────────────────────────
@@ -392,7 +392,7 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
     max_lab = max(text_width(it["label"], lab_fs) for it in items)
     if max_lab > 100:
         lab_fs = max(12, int(lab_fs * 100 / max_lab))
-    sub_fs = 14
+    sub_fs = 15
     while sub_fs > 11 and max((text_width(it.get("sub", ""), sub_fs) for it in items), default=0) > 104:
         sub_fs -= 1
 
@@ -407,7 +407,7 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
         bar_h = 14
         is_hl = highlight == i
         if has_sub:
-            body.append(_text(PAD, ry + 18, it["label"], lab_fs, INK, 600))
+            body.append(_text(PAD, ry + 17, it["label"], lab_fs, INK, 600))
             if it.get("sub"):
                 body.append(_text(PAD, ry + 39, it["sub"], sub_fs, MUTED))
         else:
@@ -453,7 +453,7 @@ def _render_vertical_bars(spec: dict) -> tuple[str, str, int]:
     axis_max = _nice_ceil(max_v)
     ticks = [0, axis_max * 0.5, axis_max]
     tick_labels = [f"{_fmt_axis(t)}{unit}" for t in ticks]
-    left = 10 + max(text_width(s, 14) for s in tick_labels) + 6
+    left = 10 + max(text_width(s, 15) for s in tick_labels) + 6
     x0, x1 = left, W - PAD
     plot_top = y + 14
     plot_h = 150
@@ -462,7 +462,7 @@ def _render_vertical_bars(spec: dict) -> tuple[str, str, int]:
     for t, lab in zip(ticks, tick_labels):
         gy = baseline - (t / axis_max) * plot_h
         body.append(_line(x0, gy, x1, gy, LINE if t else LINE_STRONG, 1))
-        body.append(_text(x0 - 6, gy + 5, lab, 14, MUTED, anchor="end"))
+        body.append(_text(x0 - 6, gy + 5, lab, 15, MUTED, anchor="end"))
 
     n = len(items)
     slot = (x1 - x0) / n
@@ -561,7 +561,7 @@ def _render_breakdown(spec: dict) -> tuple[str, str, int]:
             vfs -= 1
         vlines = wrap_text(row["value"], 128, vfs, bold=True)
         nlines = max(len(llines), len(vlines))
-        rh = nlines * 20 + 12
+        rh = nlines * 21 + 12
         if tone == "save":
             body.append(_rect(6, y, W - 12, rh - 2, rx=9, fill=AMBER_SOFT))
             vcolor = AMBER
@@ -571,9 +571,9 @@ def _render_breakdown(spec: dict) -> tuple[str, str, int]:
         else:
             vcolor = INK
         for i, line in enumerate(llines):
-            body.append(_text(14, y + 18 + i * 20, line, 15, INK2 if tone == "plain" else INK, 600))
+            body.append(_text(14, y + 18 + i * 21, line, 15, INK2 if tone == "plain" else INK, 600))
         for i, line in enumerate(vlines):
-            body.append(_text(W - 14, y + 18 + i * 20, line, vfs, vcolor, 700, anchor="end"))
+            body.append(_text(W - 14, y + 18 + i * 21, line, vfs, vcolor, 700, anchor="end"))
         if tone == "plain":
             body.append(_line(12, y + rh - 1, W - 12, y + rh - 1, LINE, 1, dash="3 5"))
         y += rh
