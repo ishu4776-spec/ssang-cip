@@ -166,8 +166,8 @@ def _draw_title(title: str, top: int) -> tuple[list[str], int]:
     lines = wrap_text(title, W - 2 * PAD, 18, bold=True)
     out = []
     for i, line in enumerate(lines):
-        out.append(_text(PAD, top + 19 + i * 24, line, 18, INK, 700))
-    return out, top + len(lines) * 24
+        out.append(_text(PAD, top + 19 + i * 26, line, 18, INK, 700))
+    return out, top + len(lines) * 26
 
 
 # ── 스키마 검증 ─────────────────────────────────────────────────────
@@ -381,7 +381,7 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
     y += 10
 
     has_sub = any(it.get("sub") for it in items)
-    row_h = 46 if has_sub else 38
+    row_h = 48 if has_sub else 38
 
     disp_fs = 17
     while disp_fs > 13 and max(text_width(it["display"], disp_fs, bold=True) for it in items) > 96:
@@ -403,13 +403,13 @@ def _render_bar_compare(spec: dict) -> tuple[str, str, int]:
 
     for i, it in enumerate(items):
         ry = y + i * row_h
-        bar_top = ry + (13 if has_sub else 12)
+        bar_top = ry + (15 if has_sub else 12)
         bar_h = 14
         is_hl = highlight == i
         if has_sub:
-            body.append(_text(PAD, ry + 17, it["label"], lab_fs, INK, 600))
+            body.append(_text(PAD, ry + 18, it["label"], lab_fs, INK, 600))
             if it.get("sub"):
-                body.append(_text(PAD, ry + 33, it["sub"], sub_fs, MUTED))
+                body.append(_text(PAD, ry + 36, it["sub"], sub_fs, MUTED))
         else:
             body.append(_text(PAD, ry + 25, it["label"], lab_fs, INK, 600))
         body.append(_rect(track_x0, bar_top, track_w, bar_h, rx=bar_h / 2, fill=TRACK))
