@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2027-01-01T21:10:00+09:00",
+  "updated_at": "2027-01-02",
   "note": "발행 대기 주제 큐. published=true 이거나 skipped=true 인 주제는 건너뜁니다. 새 주제는 맨 끝에 추가하면 됩니다.",
   "topics": [
     {
@@ -189,7 +189,10 @@
         "2월 1일 연납"
       ],
       "brief": "지방세기본법 제24조 기한 특례로 1월 31일(일)이 2월 1일(월)로 넘어가는 구조, 공제 일수는 334일 기준 그대로라는 점, 마감일 접속 몰림을 피하라는 실무 조언.",
-      "published": false
+      "published": true,
+      "status": "published",
+      "published_at": "2027-01-02T02:06:43+09:00",
+      "post_slug": "car-tax-prepay-deadline-feb-1-2027"
     },
     {
       "id": "t12",

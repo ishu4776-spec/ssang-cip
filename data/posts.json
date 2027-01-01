@@ -1,7 +1,31 @@
 {
   "version": 1,
-  "updated_at": "2027-01-01T21:10:00+09:00",
+  "updated_at": "2027-01-02T02:06:43+09:00",
   "posts": [
+    {
+      "slug": "car-tax-prepay-deadline-feb-1-2027",
+      "title": "2027 자동차세 연납 기한, 1월 31일 일요일이면 2월 1일까지",
+      "summary": "2027년 1월 31일은 일요일이라 자동차세 1월 연납 마감이 2월 1일(월)까지 넘어갑니다. 334일 기준 공제율과 마감 몰림을 피하는 신청 방법을 정리했습니다.",
+      "category": "자동차세",
+      "tags": [
+        "2027 자동차세 연납 기한",
+        "1월 31일 일요일",
+        "2월 1일 연납",
+        "자동차세 연납 공제",
+        "위택스 연납"
+      ],
+      "date": "2027-01-02T02:06:43+09:00",
+      "published_date": "2027-01-02",
+      "calculator": "car-tax",
+      "source": "auto",
+      "model": "claude-haiku-5-5",
+      "char_count": 1477,
+      "qa_score": 90,
+      "og_badge": {
+        "label": "1월 연납 공제율",
+        "value": "약 4.575%"
+      }
+    },
     {
       "slug": "wetax-car-tax-prepay-howto",
       "title": "자동차세 위택스 연납 신청 순서와 자동이체 주의점",
