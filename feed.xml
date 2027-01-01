@@ -5,7 +5,15 @@
     <link>https://ishu4776-spec.github.io/ssang-cip/blog/</link>
     <description>2027년 자동차세 연납·취득세·신차 할부 계산기와 자동차 세금 가이드</description>
     <language>ko</language>
-    <lastBuildDate>Fri, 01 Jan 2027 01:59:12 +0900</lastBuildDate>
+    <lastBuildDate>Fri, 01 Jan 2027 14:23:13 +0900</lastBuildDate>
+    <item>
+      <title>자동차세 위택스 연납 신청 순서와 자동이체 주의점</title>
+      <link>https://ishu4776-spec.github.io/ssang-cip/posts/wetax-car-tax-prepay-howto.html</link>
+      <guid isPermaLink="true">https://ishu4776-spec.github.io/ssang-cip/posts/wetax-car-tax-prepay-howto.html</guid>
+      <pubDate>Fri, 01 Jan 2027 14:23:12 +0900</pubDate>
+      <category>자동차세</category>
+      <description>위택스·이택스·관할 구청에서 자동차세를 연납하는 신청 순서, 기간별 공제율, 자동이체로는 공제가 되지 않는 이유, 기한을 넘겼을 때의 과세 위험을 정리했습니다.</description>
+    </item>
     <item>
       <title>자동차세 연납 후 차를 팔면 환급은 어떻게 되나</title>
       <link>https://ishu4776-spec.github.io/ssang-cip/posts/car-tax-prepay-refund-when-sold.html</link>

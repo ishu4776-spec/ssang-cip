@@ -172,7 +172,10 @@
         "자동차세 연납 신청"
       ],
       "brief": "위택스(서울은 이택스·STAX, 또는 관할 구청) 신청 경로, 전년도 연납자의 납부서 송달 가능성, 자동이체로는 연납 공제가 되지 않는다는 점, 기한 안에 납부하지 않으면 정기분으로 과세된다는 주의사항을 정리.",
-      "published": false
+      "published": true,
+      "status": "published",
+      "published_at": "2027-01-01T14:23:12+09:00",
+      "post_slug": "wetax-car-tax-prepay-howto"
     },
     {
       "id": "t11",
