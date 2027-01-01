@@ -44,6 +44,13 @@
 - 이때 기존 글(`data/posts.json`의 제목·슬러그)과 기존 주제(제목·슬러그·키워드)를 함께 넘겨, 정규화 제목 일치·슬러그 일치·키워드/제목 토큰 유사도(65% 이상)로 걸러낸 중복 없는 주제만 `published: false`, `source: "auto-refill"`, `added_at: YYYY-MM-DD`로 저장합니다.
 - 리필이 실패해도 기존 주제로 발행을 계속 진행합니다.
 
+### 인라인 SVG 도식 자동 생성 (`scripts/visuals.py`)
+- 글 상단에 핵심 숫자를 한눈에 보여 주는 **인라인 SVG 도식**(`<figure class="visual-figure">`)을 1개 넣습니다. 외부 이미지 API·추가 유료 호출은 쓰지 않고, Python 결정론적 렌더러가 구조화 데이터(`visual` JSON)만 받아 SVG로 그립니다(LLM이 원시 SVG를 쓰지 않음, 모든 텍스트 이스케이프).
+- 지원 유형 4종: `bar_compare`(가로 막대 비교), `vertical_bars`(세로 막대), `steps_flow`(세로 단계 카드 흐름도), `breakdown`(계산 분해 카드).
+- 발행 시 흐름: 작성 JSON의 선택 필드 `visual`이 있으면 스키마 검증(글자 수·개수 제한, 꺾쇠 `<` `>` 금지) → 도식에 쓰인 모든 숫자가 본문에 실제로 있는지 `check_numbers`로 대조 → 통과하면 본문 첫 문단 뒤에 삽입. 없거나 무효·숫자 불일치면 본문의 표(숫자 열)나 `<ol>`에서 결정론적으로 뽑은 자동 도식으로 폴백하므로 발행이 중단되지 않습니다.
+- 기존 글 반영: `python scripts/apply_visuals.py` (스펙은 `data/post_visuals.json`, `insert_before` 위치 앞에 멱등 삽입). `--check`로 반영 상태 확인.
+- 오프라인 테스트: `python scripts/test_visuals.py` (실제 Claude API 호출 없음).
+
 ---
 
 ## 3. 아이패드에서 하는 관리 (처음 한 번 · 필요할 때만)

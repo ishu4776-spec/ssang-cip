@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import site_lib as lib  # noqa: E402
+import visuals  # noqa: E402
 
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = os.environ.get("ANTHROPIC_VERSION", "2026-10-21")
@@ -284,15 +285,22 @@ def build_write_prompt(topic: dict, facts: str, recent_titles: list[str]) -> str
 10. 면책: 글 끝에 별도 면책 문단을 넣지 마세요(페이지 템플릿이 자동으로 붙입니다). 같은 면책 취지 문장을 끝에 반복하지도 마세요(본문 중 1회 안내만).
 11. faq: 3~4개. 각 항목은 {{"q": "질문", "a": "1~3문장 답"}}.
 12. tags: 3~6개 한국어 문자열 배열. category: "{category}" 그대로.
+13. visual(선택, 있으면 글 상단에 도식으로 보여 줌): SVG·HTML 코드를 직접 쓰지 말고 아래 구조화 JSON 객체 하나만 "visual" 필드에 넣으세요. 없거나 형식이 틀리면 본문 표·목록에서 자동으로 도식을 만들므로 발행은 그대로 진행됩니다. 도식에 쓰는 숫자·표현은 body_html에 실제로 쓴 값과 100% 같아야 합니다(도식에만 있는 새 숫자 금지, 꺾쇠 < > 금지).
+   - 가로 막대 비교: {{"type":"bar_compare","title":"제목","caption":"짧은 캡션","items":[{{"label":"998cc","sub":"경차","value":103792,"display":"103,792원"}}]}}  (items 2~6개, label ≤14자, sub 생략 가능 ≤18자, display ≤14자, value는 숫자)
+   - 세로 막대: {{"type":"vertical_bars","title":"제목","caption":"캡션","unit":"%","items":[{{"label":"3년","value":5,"display":"5%"}}]}}  (items 2~8개, label ≤8자, display ≤10자)
+   - 단계 흐름도: {{"type":"steps_flow","title":"제목","caption":"캡션","steps":[{{"title":"단계명","desc":"1~2문장 설명"}}]}}  (steps 2~6개, title ≤24자, desc ≤120자)
+   - 계산 분해: {{"type":"breakdown","title":"제목","caption":"캡션","expression":"연세액 × 334/365 × 5%","rows":[{{"label":"항목","value":"금액","tone":"plain"}}],"result":{{"label":"최종 라벨","value":"금액"}}}}  (rows 1~6개, label ≤34자, value ≤18자, tone은 plain/save/total, expression·result 생략 가능)
+   title은 60자 이하, caption은 240자 이하.
 
 [제출 전 자가 점검]
 - 공백·태그 제외 본문이 {TARGET_MIN_CHARS:,}~{TARGET_MAX_CHARS:,}자인가? (최소 {MIN_CHARS:,}자)
 - brief의 핵심 항목이 모두 들어갔는가?
 - 모든 숫자가 시트와 일치하거나 시트 공식대로 산술이 맞는가? 틀린 세율·기한·계산이 없는가?
 - h2 4~5개, 표/목록 1개 이상, 계산기 링크 1회, 끝에 면책 문단 없음, 과장·광고 없음.
+- visual을 넣었다면 도식의 모든 숫자가 본문에 쓴 숫자와 같은가?
 
 [출력 형식 — JSON 객체 하나만]
-{{"title": "...", "summary": "...", "category": "{category}", "tags": ["..."], "body_html": "...", "faq": [{{"q": "...", "a": "..."}}]}}"""
+{{"title": "...", "summary": "...", "category": "{category}", "tags": ["..."], "body_html": "...", "faq": [{{"q": "...", "a": "..."}}], "visual": {{...}}}}"""
 
 
 def build_qa_prompt(cand: dict, body_html: str, char_count: int, facts: str,
@@ -590,6 +598,10 @@ def validate_candidate(cand, topic: dict, posts: list[dict]) -> tuple[dict | Non
     if not body_raw:
         issues.append("body_html이 비어 있습니다")
 
+    visual_spec, visual_issues = (None, [])
+    if cand.get("visual") is not None:
+        visual_spec, visual_issues = visuals.validate_visual(cand.get("visual"))
+
     body_html, removed = lib.sanitize_html(body_raw)
     if not body_html:
         issues.append("정리 후 본문이 비어 있습니다")
@@ -623,6 +635,8 @@ def validate_candidate(cand, topic: dict, posts: list[dict]) -> tuple[dict | Non
         "faq": faq,
         "char_count": chars,
         "removed_tags": removed,
+        "visual_spec": visual_spec,
+        "visual_issues": visual_issues,
     }
     return cleaned, issues
 
@@ -649,7 +663,34 @@ def mark_skipped(data: dict, topic: dict, reason: str) -> None:
     topic["skip_reason"] = reason[:800]
 
 
-def publish(topic: dict, cand: dict, qa: dict, model: str) -> dict:
+def compose_visual(body_html: str, visual_spec: dict | None) -> tuple[str, str]:
+    """본문에 도식 figure를 붙인 HTML과 사용한 도식 표기(예: 'bar_compare(llm)')를 돌려준다.
+
+    LLM이 준 visual 스펙이 없거나, 무효이거나, 본문에 없는 숫자를 쓰면 발행을 막지 않고
+    본문 표·순서 목록에서 결정론적으로 뽑은 자동 도식으로 폴백한다. 도식이 없으면 원문 그대로.
+    """
+    figure = ""
+    used = "none"
+    if visual_spec:
+        missing = visuals.check_numbers(visual_spec, lib.strip_tags(body_html))
+        if missing:
+            print(f"[visual] LLM 도식에 본문과 다른 숫자가 있어 자동 도식으로 폴백합니다: {', '.join(missing)}", file=sys.stderr)
+        else:
+            figure = visuals.figure_html(visual_spec)
+            if figure:
+                used = f"{visual_spec['type']}(llm)"
+    if not figure:
+        auto = visuals.auto_visual_from_body(body_html)
+        if auto:
+            figure = visuals.figure_html(auto)
+            if figure:
+                used = f"{auto['type']}(auto)"
+    if not figure:
+        return body_html, used
+    return visuals.insert_figure_after_lead(body_html, figure), used
+
+
+def publish(topic: dict, cand: dict, qa: dict, model: str, body_html: str | None = None) -> dict:
     now = datetime.now(lib.KST)
     slug = topic["slug"]
     post = {
@@ -666,7 +707,7 @@ def publish(topic: dict, cand: dict, qa: dict, model: str) -> dict:
         "char_count": cand["char_count"],
         "qa_score": qa.get("score"),
     }
-    page_html = lib.render_post_page(post, cand["body_html"], cand["faq"])
+    page_html = lib.render_post_page(post, body_html or cand["body_html"], cand["faq"])
     posts_dir = lib.POSTS_DIR
     posts_dir.mkdir(parents=True, exist_ok=True)
     (posts_dir / f"{slug}.html").write_text(page_html, encoding="utf-8")
@@ -826,12 +867,16 @@ def main(argv=None) -> int:
         return 0
 
     print(f"[ok] QA 통과 — 제목: {cand['title']} ({cand['char_count']}자, score {score_num})")
+    if cand.get("visual_issues"):
+        print(f"[visual] LLM 도식 스펙 무효(자동 도식으로 폴백): {'; '.join(cand['visual_issues'])}")
+    body_final, visual_used = compose_visual(cand["body_html"], cand.get("visual_spec"))
+    print(f"[visual] 사용된 도식: {visual_used}")
     if args.dry_run:
         print("[dry-run] 파일을 저장하지 않았습니다.")
         print(json.dumps({k: v for k, v in cand.items() if k != "body_html"}, ensure_ascii=False, indent=2))
         return 0
 
-    post = publish(topic, cand, qa, args.model)
+    post = publish(topic, cand, qa, args.model, body_final)
     lib.save_topics(data)
     print(f"[publish] posts/{post['slug']}.html 생성 · data/posts.json 갱신 · topics.json published=true")
     return 0
