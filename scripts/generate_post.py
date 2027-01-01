@@ -293,7 +293,7 @@ def build_write_prompt(topic: dict, facts: str, recent_titles: list[str]) -> str
    - 계산 분해: {{"type":"breakdown","title":"제목","caption":"캡션","expression":"연세액 × 334/365 × 5%","rows":[{{"label":"항목","value":"금액","tone":"plain"}}],"result":{{"label":"최종 라벨","value":"금액"}}}}  (rows 1~6개, label ≤34자, value ≤18자, tone은 plain/save/total, expression·result 생략 가능)
    title은 60자 이하, caption은 240자 이하.
 14. tldr(선택 — 본문 맨 위 '3초 요약' 핵심 결론 카드로 자동 표시): HTML·SVG 없이 아래 구조화 JSON 객체 하나만 "tldr" 필드에 넣으세요. 없거나 형식이 틀리면 카드 없이 그대로 발행됩니다.
-   - {{"points": ["결론 2~3줄(각 ≤130자)"], "stats": [{{"label": "지표명 ≤20자", "value": "핵심 숫자 ≤20자"}}]}}
+   - {{"points": ["결론 2~3줄(각 15~40자, 모바일에서 1~2줄 안에 들어오게 짧게)"], "stats": [{{"label": "지표명 ≤20자", "value": "핵심 숫자 ≤20자"}}]}}
    - points 2~3개, stats 2~3개. 여기의 모든 숫자는 body_html 본문에 실제로 쓴 숫자와 100% 같아야 합니다(본문에 없는 숫자 금지).
 15. myths(선택 — 'OX 착각 vs 사실' 카드): {{"myth": "흔한 착각 1문장(≤130자)", "fact": "본문 근거의 사실 1~2문장(≤160자)"}} 1~2개 배열을 "myths" 필드에 넣으세요. 본문에 있는 내용·숫자만 쓰세요.
 16. calculator(선택 — 글 중간에 들어갈 인라인 미니 계산기 종류): "car-tax"(자동차세 연납), "acquisition"(취득세), "installment"(할부) 중 글 주제에 가장 맞는 것 하나를 문자열로 "calculator" 필드에 넣으세요. 빼거나 틀리면 주제·제목·키워드로 자동 선택됩니다.
