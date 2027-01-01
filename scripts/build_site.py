@@ -310,6 +310,26 @@ def commit_and_push_if_ci() -> None:
         print(f"[publish] {branch} 푸시 완료 ({sha})")
 
 
+def ensure_og_images(posts: list[dict]) -> dict:
+    """모든 글의 대표 OG 이미지(assets/og/{slug}.png)를 보장한다.
+
+    Pillow·한글 폰트가 없으면 조용히 건너뛰고(빌드는 계속), 어떤 오류도 빌드를 막지 않는다.
+    """
+    try:
+        import og  # noqa: WPS433 (경량 지연 import — Pillow 미설치 환경 대비)
+        stats = og.ensure_all(posts)
+    except Exception as e:  # pragma: no cover - 방어적
+        print(f"[warn] OG 이미지 생성 단계를 건너뜁니다: {e}", file=sys.stderr)
+        return {"written": [], "unchanged": 0, "skipped": len(posts), "failed": [str(e)]}
+    if stats.get("written"):
+        print(f"[build_site] OG 이미지 생성·갱신 {len(stats['written'])}개: {', '.join(stats['written'])}")
+    if stats.get("skipped"):
+        print(f"[build_site] OG 이미지 건너뜀 {stats['skipped']}개 (Pillow 또는 한글 폰트 없음)")
+    for f in stats.get("failed") or []:
+        print(f"[warn] OG 이미지 실패: {f}", file=sys.stderr)
+    return stats
+
+
 def main() -> int:
     posts = lib.load_posts()
     write_blog_index(posts)
@@ -319,7 +339,8 @@ def main() -> int:
     write_feed(posts)
     ads = apply_adsense()
     ga4_updated, gsc_updated, naver_updated = apply_analytics()
-    print(f"[build_site] posts={len(posts)} blog=blog/index.html sitemap=sitemap.xml robots=robots.txt feed=feed.xml adsense_updated={ads} ga4_updated={ga4_updated} gsc_updated={gsc_updated} naver_updated={naver_updated}")
+    og_stats = ensure_og_images(posts)
+    print(f"[build_site] posts={len(posts)} blog=blog/index.html sitemap=sitemap.xml robots=robots.txt feed=feed.xml adsense_updated={ads} ga4_updated={ga4_updated} gsc_updated={gsc_updated} naver_updated={naver_updated} og_written={len(og_stats.get('written') or [])}")
     commit_and_push_if_ci()
     return 0
 

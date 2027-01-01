@@ -20,6 +20,41 @@ import site_lib as lib  # noqa: E402
 import visuals  # noqa: E402
 import generate_post as gp  # noqa: E402
 import apply_visuals as av  # noqa: E402
+import upgrades  # noqa: E402
+
+
+def _spec_decision_flow():
+    return {
+        "type": "decision_flow",
+        "title": "전기차 취득세 감면, 받을 수 있나?",
+        "caption": "차종·연료에 따라 감면 한도가 다릅니다.",
+        "questions": [
+            {"q": "전기차인가요?",
+             "yes": {"label": "90만원 한도 감면", "text": "공포 여부에 따라 2027년 1월 1일 취득분부터 감면이 없을 수 있습니다."},
+             "no": "next"},
+            {"q": "수소전기차인가요?",
+             "yes": {"label": "140만원 한도 감면", "text": "2027년 12월 31일까지 유지됩니다."},
+             "no": "next"},
+            {"q": "경형 승용차인가요?",
+             "yes": {"label": "75만원 한도 감면", "text": "취득세액 75만원 이하면 전액 면제합니다."},
+             "no": "next"},
+        ],
+        "result": {"label": "하이브리드·일반 승용차", "text": "취득세 감면 없음 — 취득세 7%와 지방교육세 1%를 모두 냅니다."},
+    }
+
+
+def _spec_timeline():
+    return {
+        "type": "timeline",
+        "title": "2027년 자동차세 연납·납부 일정",
+        "caption": "연납은 1월·3월·6월·9월에 신청할 수 있습니다.",
+        "highlight": 0,
+        "items": [
+            {"when": "1월", "label": "1월 연납 (1월 16일~2월 1일)", "desc": "연세액의 약 4.58% 공제"},
+            {"when": "3월", "label": "3월 연납 (3월 16일~31일)", "desc": "연세액의 약 3.77% 공제"},
+            {"when": "12월", "label": "12월 2기분 정기분", "desc": "연납하지 않았다면 2기분 고지서로 납부"},
+        ],
+    }
 
 
 def _spec_bar():
@@ -497,6 +532,142 @@ class ExistingPostsTests(unittest.TestCase):
             plain_body = visuals.strip_figures(body)
             self.assertNotIn("<svg", plain_body, slug)
             self.assertGreater(len(plain_body), 1000, slug)
+
+
+class NewVisualTypeTests(unittest.TestCase):
+    """추가 도식 2종(decision_flow / timeline) — 검증·렌더링·숫자 대조·보조 도식."""
+
+    def test_new_specs_pass_validation(self):
+        for spec in (_spec_decision_flow(), _spec_timeline()):
+            clean, errs = visuals.validate_visual(spec)
+            self.assertEqual(errs, [], spec["type"])
+            self.assertIsNotNone(clean)
+            self.assertEqual(clean["type"], spec["type"])
+
+    def test_decision_flow_branch_rules(self):
+        # 마지막 질문의 yes·no가 모두 종결이면 result로 이어지지 않아 무효
+        spec = _spec_decision_flow()
+        spec["questions"][-1]["no"] = {"label": "아니요", "text": "기타 차량"}
+        clean, errs = visuals.validate_visual(spec)
+        self.assertIsNone(clean)
+        self.assertTrue(any("next" in e for e in errs))
+
+        # 한 질문의 yes·no가 둘 다 next이면 무효
+        spec = _spec_decision_flow()
+        spec["questions"][0]["yes"] = "next"
+        clean, errs = visuals.validate_visual(spec)
+        self.assertIsNone(clean)
+        self.assertTrue(any("모두 next" in e for e in errs))
+
+        # 질문 수 1개/4개 제한
+        spec = _spec_decision_flow()
+        spec["questions"] = spec["questions"][:1]
+        _, errs = visuals.validate_visual(spec)
+        self.assertTrue(any("2~3" in e for e in errs))
+
+        spec = _spec_decision_flow()
+        spec["questions"] = spec["questions"] * 2
+        _, errs = visuals.validate_visual(spec)
+        self.assertTrue(any("2~3" in e for e in errs))
+
+    def test_timeline_item_rules(self):
+        spec = _spec_timeline()
+        spec["items"] = spec["items"][:1]
+        _, errs = visuals.validate_visual(spec)
+        self.assertTrue(any("2~6" in e for e in errs))
+
+        spec = _spec_timeline()
+        spec["highlight"] = 9
+        _, errs = visuals.validate_visual(spec)
+        self.assertTrue(any("highlight" in e for e in errs))
+
+        spec = _spec_timeline()
+        spec["title"] = "<script>alert(1)</script>"
+        clean, errs = visuals.validate_visual(spec)
+        self.assertIsNone(clean)
+        self.assertTrue(errs)
+
+    def test_new_types_render_valid_svg(self):
+        for spec in (_spec_decision_flow(), _spec_timeline()):
+            clean, errs = visuals.validate_visual(spec)
+            self.assertEqual(errs, [])
+            svg = visuals.render_svg(clean)
+            root = ET.fromstring(svg)  # XML 파싱 가능해야 한다
+            self.assertEqual(root.tag, "{http://www.w3.org/2000/svg}svg")
+            self.assertTrue(root.attrib.get("aria-label"))
+            self.assertTrue(root.attrib.get("viewBox", "").startswith("0 0 360 "))
+
+    def test_new_types_text_within_viewbox(self):
+        for spec in (_spec_decision_flow(), _spec_timeline()):
+            clean, _ = visuals.validate_visual(spec)
+            svg = visuals.render_svg(clean)
+            m0 = re.search(r'viewBox="0 0 (\d+) (\d+)"', svg)
+            vb_w, height = int(m0.group(1)), int(m0.group(2))
+            for m in re.finditer(
+                r'<text x="([\d.\-]+)" y="([\d.\-]+)" font-size="(\d+)" font-weight="(\d+)" '
+                r'fill="[^"]+" text-anchor="(\w+)">(.*?)</text>', svg):
+                x, y, fs, weight, anchor, txt = (
+                    float(m.group(1)), float(m.group(2)), float(m.group(3)),
+                    int(m.group(4)), m.group(5), visuals.html.unescape(m.group(6)))
+                tw = visuals.text_width(txt, fs, bold=weight >= 700)
+                if anchor == "start":
+                    left, right = x, x + tw
+                elif anchor == "middle":
+                    left, right = x - tw / 2, x + tw / 2
+                else:
+                    left, right = x - tw, x
+                self.assertGreaterEqual(left, 0, txt)
+                self.assertLessEqual(right, vb_w + 1, txt)
+                self.assertGreater(y, 8, txt)
+                self.assertLessEqual(y, height, txt)
+
+    def test_new_types_number_check(self):
+        clean_df, _ = visuals.validate_visual(_spec_decision_flow())
+        body_ok = "90만원, 140만원, 75만원, 2027년 1월 1일, 2027년 12월 31일, 취득세 7%, 지방교육세 1%"
+        self.assertEqual(visuals.check_numbers(clean_df, body_ok), [])
+        missing = visuals.check_numbers(clean_df, "90만원, 140만원")
+        self.assertIn("75", missing)
+
+        clean_tl, _ = visuals.validate_visual(_spec_timeline())
+        body_tl = "2027년 1월 16일~2월 1일 약 4.58%, 3월 16일~31일 약 3.77%, 12월 2기분, 1월·3월·6월·9월"
+        self.assertEqual(visuals.check_numbers(clean_tl, body_tl), [])
+        self.assertIn("3.77", visuals.check_numbers(clean_tl, "2027년 1월 16일~2월 1일 약 4.58%, 12월 2기분, 1월·3월·6월·9월"))
+
+    def test_secondary_figure_wrapper_and_selectors(self):
+        primary = visuals.figure_html(_spec_bar())
+        secondary = visuals.figure_html(_spec_timeline(), secondary=True)
+        self.assertTrue(primary.startswith('<figure class="visual-figure" data-visual="bar_compare">'))
+        self.assertTrue(secondary.startswith('<figure class="visual-figure visual-figure-secondary" data-visual="timeline" data-role="secondary">'))
+        # 기본 도식만 세는 기존 셀렉터에 보조 도식이 섞이지 않는다
+        both = primary + "\n\n" + secondary
+        self.assertEqual(both.count('<figure class="visual-figure"'), 1)
+        # strip_figures 는 둘 다 제거, remove_figures(기본 전용) 는 보조 도식을 남긴다
+        self.assertNotIn("<figure", visuals.strip_figures(both))
+        self.assertIn("visual-figure-secondary", visuals.remove_figures(both))
+        self.assertEqual(visuals.remove_figures(both).count('<figure class="visual-figure'), 1)
+
+    def test_existing_posts_with_secondary_visuals_are_valid(self):
+        spec_data = json.loads((lib.DATA_DIR / "post_upgrades.json").read_text(encoding="utf-8"))
+        n_secondary = 0
+        for slug, entry in spec_data["posts"].items():
+            if not entry.get("secondary_visual"):
+                continue
+            n_secondary += 1
+            html_text = (lib.POSTS_DIR / f"{slug}.html").read_text(encoding="utf-8")
+            self.assertEqual(html_text.count('<figure class="visual-figure visual-figure-secondary"'), 1, slug)
+            clean, errs = visuals.validate_visual(entry["secondary_visual"])
+            self.assertEqual(errs, [], slug)
+            self.assertIn(clean["type"], visuals.SECONDARY_VISUAL_TYPES, slug)
+            body = re.search(r'<article class="card article-body">\n(.*?)\n    </article>', html_text, re.DOTALL).group(1)
+            base = upgrades.strip_injected(body)
+            plain = lib.strip_tags(visuals.strip_figures(base))
+            self.assertEqual(visuals.check_numbers(clean, plain), [], slug)
+        self.assertGreaterEqual(n_secondary, 5)
+        # 글마다 도식은 최대 2개
+        for p in sorted(lib.POSTS_DIR.glob("*.html")):
+            t = p.read_text(encoding="utf-8")
+            self.assertLessEqual(t.count('<figure class="visual-figure'), 2, p.name)
+            self.assertGreaterEqual(t.count('<figure class="visual-figure'), 1, p.name)
 
 
 if __name__ == "__main__":

@@ -471,11 +471,307 @@
     update();
   }
 
+  /* 4) 글 안에 넣는 인라인 미니 계산기 (data-inline-calc="car-tax|acquisition|installment")
+   *    - 위의 calcCarTaxAnnual / calcAcquisitionTax / calcAutoLoan 함수를 그대로 호출한다(공식 복제 금지).
+   *    - 마운트 요소 안에 폼과 결과 상자를 DOM API(textContent)로만 그린다.
+   */
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function makeSelect(options, value) {
+    var sel = document.createElement('select');
+    options.forEach(function (o) {
+      var opt = document.createElement('option');
+      opt.value = String(o.value);
+      opt.textContent = o.label;
+      if (String(o.value) === String(value)) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    if (!sel.value && options.length) sel.value = String(options[0].value);
+    return sel;
+  }
+
+  function makeInput(value, attrs) {
+    var input = document.createElement('input');
+    var a = attrs || {};
+    input.type = a.type || 'number';
+    if (a.inputmode) input.setAttribute('inputmode', a.inputmode);
+    if (a.min !== undefined) input.setAttribute('min', String(a.min));
+    if (a.max !== undefined) input.setAttribute('max', String(a.max));
+    if (a.step !== undefined) input.setAttribute('step', String(a.step));
+    input.value = value === undefined || value === null ? '' : String(value);
+    return input;
+  }
+
+  function inputWrap(input, unitText) {
+    var wrap = el('div', 'ic-input-wrap');
+    wrap.appendChild(input);
+    if (unitText) wrap.appendChild(el('span', 'unit', unitText));
+    return wrap;
+  }
+
+  function makeField(labelText, control) {
+    var label = el('label', 'ic-field');
+    label.appendChild(el('span', 'ic-label', labelText));
+    label.appendChild(control);
+    return label;
+  }
+
+  function makePair() {
+    return el('div', 'ic-pair');
+  }
+
+  function makeResult(mainLabel) {
+    var box = el('div', 'ic-result');
+    box.setAttribute('aria-live', 'polite');
+    var main = el('div', 'ic-result-main');
+    main.appendChild(el('span', null, mainLabel));
+    var big = el('strong', null, '-');
+    main.appendChild(big);
+    box.appendChild(main);
+    var dl = el('dl', 'ic-rows');
+    box.appendChild(dl);
+    var note = el('p', 'ic-note');
+    box.appendChild(note);
+    return {
+      box: box,
+      big: big,
+      note: note,
+      addRow: function (label, cls) {
+        var row = el('div');
+        row.appendChild(el('dt', null, label));
+        var dd = el('dd', cls || null, '-');
+        row.appendChild(dd);
+        dl.appendChild(row);
+        return dd;
+      }
+    };
+  }
+
+  function bindUpdate(controls, update) {
+    controls.forEach(function (c) {
+      c.addEventListener('input', update);
+      c.addEventListener('change', update);
+    });
+    update();
+  }
+
+  function ageNoteCarTax(res, isEv) {
+    if (isEv) return '전기 승용차 정액(자동차세 100,000원 + 지방교육세 30%) — 차령 경감이 적용되지 않습니다.';
+    if (res.age1 === null) return '';
+    if (res.age1 === res.age2) {
+      return '2027년 차령 ' + Math.max(res.age1, 1) + '년 → 경감률 ' + Math.round((1 - carTaxAgeFactor(res.age1)) * 100) + '% 적용';
+    }
+    return '2027년 차령: 1기분 ' + Math.max(res.age1, 1) + '년(경감 ' + Math.round((1 - carTaxAgeFactor(res.age1)) * 100) + '%), 2기분 '
+      + Math.max(res.age2, 1) + '년(경감 ' + Math.round((1 - carTaxAgeFactor(res.age2)) * 100) + '%)';
+  }
+
+  function mountCarTax(grid, d) {
+    var form = el('div', 'ic-form');
+
+    var vehicleSel = makeSelect([
+      { value: 'ice', label: '비영업용 승용차 (배기량 기준)' },
+      { value: 'ev', label: '전기 승용차 (정액 100,000원)' }
+    ], d.vehicle || 'ice');
+    form.appendChild(makeField('차량 유형', vehicleSel));
+
+    var ccInput = makeInput(d.cc !== undefined ? d.cc : 1598, { inputmode: 'numeric', min: 0, max: 10000, step: 1 });
+    var ccField = makeField('배기량', inputWrap(ccInput, 'cc'));
+    form.appendChild(ccField);
+
+    var yearOpts = [];
+    for (var y = 2027; y >= 1995; y--) yearOpts.push({ value: y, label: y + '년' });
+    var monthOpts = [];
+    for (var m = 1; m <= 12; m++) monthOpts.push({ value: m, label: m + '월' });
+    var regYearSel = makeSelect(yearOpts, d.regYear || 2026);
+    var regMonthSel = makeSelect(monthOpts, d.regMonth || 3);
+    var regField = el('label', 'ic-field');
+    regField.appendChild(el('span', 'ic-label', '최초 등록 연·월 (차령 경감용)'));
+    var regPair = makePair();
+    regPair.appendChild(regYearSel);
+    regPair.appendChild(regMonthSel);
+    regField.appendChild(regPair);
+    form.appendChild(regField);
+
+    var monthSel = makeSelect([
+      { value: 1, label: '1월 연납 — 연세액 약 4.58% 공제' },
+      { value: 3, label: '3월 연납 — 약 3.77% 공제' },
+      { value: 6, label: '6월 연납 — 약 2.5% 공제' },
+      { value: 9, label: '9월 연납 — 약 1.25% 공제' }
+    ], d.month || 1);
+    form.appendChild(makeField('연납 시기 (2027년)', monthSel));
+
+    var resBox = makeResult('연납 후 납부액');
+    var totalDd = resBox.addRow('정상 연세액 (자동차세 + 지방교육세)');
+    var discountDd = resBox.addRow('연납 공제액', 'neg');
+    var rateDd = resBox.addRow('연세액 대비 공제율');
+
+    function update() {
+      var isEv = vehicleSel.value === 'ev';
+      ccField.classList.toggle('is-disabled', isEv);
+      regField.classList.toggle('is-disabled', isEv);
+      ccInput.disabled = isEv;
+      regYearSel.disabled = isEv;
+      regMonthSel.disabled = isEv;
+
+      var res = calcCarTaxAnnual({
+        vehicle: vehicleSel.value,
+        cc: ccInput.value,
+        regYear: regYearSel.value,
+        regMonth: regMonthSel.value,
+        month: monthSel.value
+      });
+      resBox.big.textContent = formatWon(res.payable);
+      totalDd.textContent = formatWon(res.annualTotal);
+      discountDd.textContent = '−' + formatWon(res.discount);
+      rateDd.textContent = res.effectiveRate.toFixed(2) + '%';
+      resBox.note.textContent = ageNoteCarTax(res, isEv);
+    }
+
+    bindUpdate([vehicleSel, ccInput, regYearSel, regMonthSel, monthSel], update);
+    grid.appendChild(form);
+    grid.appendChild(resBox.box);
+  }
+
+  function mountAcquisition(grid, d) {
+    var form = el('div', 'ic-form');
+
+    var priceInput = makeInput(d.price !== undefined ? d.price : 44000000, { inputmode: 'numeric', min: 0, step: 100000 });
+    form.appendChild(makeField('차량 가격', inputWrap(priceInput, '원')));
+
+    var modeSel = makeSelect([
+      { value: 'incl', label: '부가세 포함 판매가격 (출고가)' },
+      { value: 'excl', label: '부가세 제외 (과세표준 직접 입력)' }
+    ], d.priceMode || 'incl');
+    form.appendChild(makeField('가격 기준', modeSel));
+
+    var typeSel = makeSelect([
+      { value: 'passenger', label: '비영업용 승용차 — 7%' },
+      { value: 'compact', label: '경형 승용차 — 4%' },
+      { value: 'commercial', label: '비영업용 승합·화물차 — 5%' }
+    ], d.vehicleType || 'passenger');
+    form.appendChild(makeField('차종', typeSel));
+
+    var ecoSel = makeSelect([
+      { value: 'none', label: '일반 (해당 없음)' },
+      { value: 'hybrid', label: '하이브리드' },
+      { value: 'ev', label: '전기차' },
+      { value: 'hydrogen', label: '수소전기차' }
+    ], d.eco || 'none');
+    form.appendChild(makeField('친환경차 구분', ecoSel));
+
+    var resBox = makeResult('예상 납부액 (취득세 + 지방교육세)');
+    var baseDd = resBox.addRow('과세표준 (부가세 제외)');
+    var acqDd = resBox.addRow('취득세');
+    var eduDd = resBox.addRow('지방교육세 (별도)');
+    var redDd = resBox.addRow('감면액', 'neg');
+
+    function update() {
+      var res = calcAcquisitionTax({
+        price: priceInput.value,
+        priceMode: modeSel.value,
+        vehicleType: typeSel.value,
+        eco: ecoSel.value
+      });
+      resBox.big.textContent = formatWon(res.payable);
+      baseDd.textContent = formatWon(res.taxBase);
+      acqDd.textContent = formatWon(res.acqTax) + ' (' + (res.rate * 100) + '%)';
+      eduDd.textContent = formatWon(res.eduTax) + ' (' + (res.eduRate * 100).toFixed(1) + '%)';
+      redDd.textContent = res.reduction > 0 ? '−' + formatWon(res.reduction) : '0원';
+
+      resBox.note.textContent = '';
+      var line = el('span', 'note-line', '적용 감면: ' + res.reductionLabel);
+      resBox.note.appendChild(line);
+      res.notes.forEach(function (text) {
+        resBox.note.appendChild(el('span', 'note-line', '· ' + text));
+      });
+      resBox.note.appendChild(el('span', 'note-line', '취득일부터 60일 이내 신고·납부(지방세법 제20조).'));
+    }
+
+    bindUpdate([priceInput, modeSel, typeSel, ecoSel], update);
+    grid.appendChild(form);
+    grid.appendChild(resBox.box);
+  }
+
+  function mountInstallment(grid, d) {
+    var form = el('div', 'ic-form');
+
+    var priceInput = makeInput(d.price !== undefined ? d.price : 30000000, { inputmode: 'numeric', min: 0, step: 100000 });
+    form.appendChild(makeField('차량 가격', inputWrap(priceInput, '원')));
+
+    var downInput = makeInput(d.down !== undefined ? d.down : 5000000, { inputmode: 'numeric', min: 0, step: 100000 });
+    form.appendChild(makeField('선수금 · 보조금', inputWrap(downInput, '원')));
+
+    var rateInput = makeInput(d.ratePct !== undefined ? d.ratePct : 5, { inputmode: 'decimal', min: 0, max: 30, step: 0.1 });
+    form.appendChild(makeField('연 금리', inputWrap(rateInput, '%')));
+
+    var monthSel = makeSelect([12, 24, 36, 48, 60, 72].map(function (n) {
+      return { value: n, label: n + '개월' };
+    }), d.months || 60);
+    form.appendChild(makeField('할부 기간', monthSel));
+
+    var resBox = makeResult('월 납입금 (원리금균등)');
+    var principalDd = resBox.addRow('대출원금 (차량가격 − 선수금)');
+    var interestDd = resBox.addRow('총 이자');
+    var totalDd = resBox.addRow('총 상환액 (원금 + 이자)');
+    var outlayDd = resBox.addRow('총 부담 (선수금 + 총 상환액)');
+
+    function update() {
+      var res = calcAutoLoan({
+        price: priceInput.value,
+        down: downInput.value,
+        ratePct: rateInput.value,
+        months: monthSel.value
+      });
+      resBox.big.textContent = formatWon(res.monthly);
+      principalDd.textContent = formatWon(res.principal);
+      interestDd.textContent = formatWon(res.interest);
+      totalDd.textContent = formatWon(res.total);
+      outlayDd.textContent = formatWon(res.totalOutlay);
+      resBox.note.textContent = '실제 금리는 은행·캐피탈·차량 가격과 신용도에 따라 달라집니다. 취득세·등록비·보험료는 별도입니다.';
+    }
+
+    bindUpdate([priceInput, downInput, rateInput, monthSel], update);
+    grid.appendChild(form);
+    grid.appendChild(resBox.box);
+  }
+
+  function initInlineCalcs() {
+    var mounts = Array.prototype.slice.call(document.querySelectorAll('[data-inline-calc]'));
+    mounts.forEach(function (root) {
+      if (root.getAttribute('data-mounted') === '1') return;
+      var type = root.getAttribute('data-inline-calc');
+      var body = root.querySelector('[data-inline-calc-body]');
+      if (!body) return;
+      var defaults = {};
+      try {
+        defaults = JSON.parse(root.getAttribute('data-defaults') || '{}') || {};
+      } catch (e) {
+        defaults = {};
+      }
+      var mount = null;
+      if (type === 'car-tax') mount = mountCarTax;
+      else if (type === 'acquisition') mount = mountAcquisition;
+      else if (type === 'installment') mount = mountInstallment;
+      if (!mount) return;
+      while (body.firstChild) body.removeChild(body.firstChild);
+      var grid = el('div', 'ic-grid');
+      mount(grid, defaults);
+      body.appendChild(grid);
+      root.setAttribute('data-mounted', '1');
+    });
+  }
+
   function init() {
     initTabs();
     initCarTax();
     initAcquisition();
     initLoan();
+    initInlineCalcs();
   }
 
   if (document.readyState === 'loading') {

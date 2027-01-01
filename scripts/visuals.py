@@ -9,6 +9,8 @@ LLM이 원시 <svg> 코드를 쓰지 않도록, 검증된 구조화 데이터(vi
   - vertical_bars : 세로 막대 차트 (차령별 경감율 등)
   - steps_flow    : 세로 단계 흐름도 카드 (신청 순서·계산 순서·절차)
   - breakdown     : 계산 분해 카드 (세액 구성·공식·결과 강조)
+  - decision_flow : 예/아니요 판정 플로우차트 (질문 2~3개 → 결론 박스, 세로 중심 레이아웃)
+  - timeline      : 기간 타임라인 (연간 일정·시기별 공제율 등, 세로 레일 레이아웃)
 
 설계 원칙
   - 표준 라이브러리만 사용, 외부 API 호출 없음.
@@ -43,11 +45,17 @@ BLUE_MID = "#3b82f6"
 TRACK = "#e2e8f0"
 AMBER = "#b45309"
 AMBER_SOFT = "#fffbeb"
+AMBER_LINE = "#fde68a"
+GREEN = "#047857"
+GREEN_SOFT = "#ecfdf5"
+GREEN_LINE = "#a7f3d0"
 SURFACE = "#ffffff"
 
 SVG_FONT = "Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif"
 
-VISUAL_TYPES = ("bar_compare", "vertical_bars", "steps_flow", "breakdown")
+VISUAL_TYPES = ("bar_compare", "vertical_bars", "steps_flow", "breakdown", "decision_flow", "timeline")
+# 보조 도식(한 글에 두 번째로 붙는 도식)으로 허용하는 유형
+SECONDARY_VISUAL_TYPES = ("decision_flow", "timeline")
 
 # ── 텍스트 폭 추정·줄바꿈 ────────────────────────────────────────────
 
@@ -364,9 +372,104 @@ def validate_visual(raw) -> tuple[dict | None, list[str]]:
                 else:
                     clean["result"] = {"label": rl, "value": rv}
 
+    elif vtype == "decision_flow":
+        questions = _validate_decision_questions(raw.get("questions"), errors)
+        clean["questions"] = questions
+        result_raw = raw.get("result")
+        result = None
+        if not isinstance(result_raw, dict):
+            errors.append("decision_flow.result는 {label, text} 객체여야 합니다")
+        else:
+            rl = _clean_str(result_raw.get("label"), 18)
+            rt = _clean_str(result_raw.get("text"), 80)
+            if not rl or not rt:
+                errors.append("decision_flow.result.label(≤18자)·text(≤80자)가 필요합니다")
+            else:
+                result = {"label": rl, "text": rt}
+        if result:
+            clean["result"] = result
+        # 마지막 질문에서 'next'로 이어지는 분기가 있어야 result에 도달한다
+        if questions and result is not None:
+            last = questions[-1]
+            if last["yes"] != "next" and last["no"] != "next":
+                errors.append("decision_flow 마지막 질문의 yes 또는 no 중 하나는 'next'여야 결론(result)으로 이어집니다")
+
+    elif vtype == "timeline":
+        items_raw = raw.get("items")
+        if not isinstance(items_raw, list) or not (2 <= len(items_raw) <= 6):
+            errors.append("timeline.items는 2~6개 배열이어야 합니다")
+            items_raw = []
+        items = []
+        for i, it in enumerate(items_raw):
+            if not isinstance(it, dict):
+                errors.append(f"timeline.items[{i}]가 객체가 아닙니다")
+                continue
+            when = _clean_str(it.get("when"), 12)
+            label = _clean_str(it.get("label"), 34)
+            desc_raw = it.get("desc")
+            desc = _clean_str(desc_raw, 70) if desc_raw is not None else None
+            if desc_raw is not None and desc is None:
+                errors.append(f"timeline.items[{i}].desc 형식 오류(≤70자, 꺾쇠 금지)")
+            if not when:
+                errors.append(f"timeline.items[{i}].when 형식 오류(1~12자)")
+            if not label:
+                errors.append(f"timeline.items[{i}].label 형식 오류(1~34자)")
+            if when and label:
+                entry = {"when": when, "label": label}
+                if desc:
+                    entry["desc"] = desc
+                items.append(entry)
+        clean["items"] = items
+        hl = raw.get("highlight")
+        if hl is not None:
+            if isinstance(hl, bool) or not isinstance(hl, int) or not (0 <= hl < len(items)):
+                errors.append("timeline.highlight는 items 범위의 정수여야 합니다")
+            else:
+                clean["highlight"] = hl
+
     if errors:
         return None, errors
     return clean, []
+
+
+def _validate_decision_questions(raw, errors: list[str]) -> list[dict]:
+    """decision_flow.questions 검증. 각 질문의 yes/no는 'next'(다음 질문/결론으로) 또는 {label, text}(종결)."""
+    if not isinstance(raw, list) or not (2 <= len(raw) <= 3):
+        errors.append("decision_flow.questions는 2~3개 배열이어야 합니다")
+        return []
+    questions: list[dict] = []
+    for i, q in enumerate(raw):
+        if not isinstance(q, dict):
+            errors.append(f"decision_flow.questions[{i}]가 객체가 아닙니다")
+            continue
+        qt = _clean_str(q.get("q"), 70)
+        if not qt:
+            errors.append(f"decision_flow.questions[{i}].q 형식 오류(1~70자, 꺾쇠 금지)")
+        yes = _validate_decision_branch(q.get("yes"), f"questions[{i}].yes", errors)
+        no = _validate_decision_branch(q.get("no"), f"questions[{i}].no", errors)
+        if yes == "next" and no == "next":
+            errors.append(f"decision_flow.questions[{i}]의 yes·no가 모두 next이면 안 됩니다")
+            continue
+        if qt and yes and no:
+            questions.append({"q": qt, "yes": yes, "no": no})
+    return questions
+
+
+def _validate_decision_branch(raw, field: str, errors: list[str]):
+    if raw == "next":
+        return "next"
+    if isinstance(raw, dict):
+        label = _clean_str(raw.get("label"), 18)
+        text = _clean_str(raw.get("text"), 80)
+        if not label:
+            errors.append(f"decision_flow.{field}.label 형식 오류(1~18자, 꺾쇠 금지)")
+        if not text:
+            errors.append(f"decision_flow.{field}.text 형식 오류(1~80자, 꺾쇠 금지)")
+        if label and text:
+            return {"label": label, "text": text}
+        return None
+    errors.append(f"decision_flow.{field}는 'next' 또는 {{label, text}} 객체여야 합니다")
+    return None
 
 
 # ── 렌더러 ──────────────────────────────────────────────────────────
@@ -595,11 +698,142 @@ def _render_breakdown(spec: dict) -> tuple[str, str, int]:
     return "".join(body), aria, height
 
 
+def _render_decision_flow(spec: dict) -> tuple[str, str, int]:
+    """예/아니요 판정 플로우차트 — 질문 카드 → 예/아니요 분기 → 다음 질문 또는 결론 박스.
+
+    모바일 360px에서도 글자가 겹치지 않도록 모든 분기를 세로로 쌓는다.
+    """
+    title = spec["title"]
+    title_svg, y = _draw_title(title, PAD)
+    body = list(title_svg)
+    y += 10
+
+    box_x = PAD
+    box_w = W - 2 * PAD  # 340
+    questions = spec["questions"]
+    badge_x = box_x + 8            # 18
+    badge_col_w = 50               # 배지 영역 폭
+    content_x = badge_x + badge_col_w + 4  # 72
+    content_right = box_x + box_w - 6      # 344
+    content_w = content_right - content_x  # 272
+    q_text_x = box_x + 46          # 56
+    q_text_max = box_x + box_w - 12 - q_text_x  # 282
+
+    for qi, q in enumerate(questions):
+        qlines = wrap_text(q["q"], q_text_max, 16, bold=True)
+        qbox_h = 12 + len(qlines) * 22 + 11
+        body.append(_rect(box_x, y, box_w, qbox_h, rx=12, fill=ACCENT_SOFT, stroke=ACCENT_LINE, sw=1))
+        cy0 = y + 12 + 11
+        body.append(f'<circle cx="{round(box_x + 24, 1)}" cy="{round(cy0, 1)}" r="13" fill="{ACCENT}"/>')
+        body.append(_text(box_x + 24, cy0 + 4.6, f"Q{qi + 1}", 12, "#ffffff", 700, anchor="middle"))
+        for li, line in enumerate(qlines):
+            body.append(_text(q_text_x, y + 12 + 17 + li * 22, line, 16, INK, 700))
+        y += qbox_h + 6
+
+        for key, badge_text in (("yes", "예"), ("no", "아니요")):
+            br = q[key]
+            if br == "next":
+                body.append(_rect(badge_x, y, badge_col_w, 24, rx=12, fill=ACCENT_SOFT, stroke=ACCENT_LINE, sw=1))
+                body.append(_text(badge_x + badge_col_w / 2, y + 17, badge_text, 13, ACCENT_STRONG, 700, anchor="middle"))
+                nxt = "다음 질문으로" if qi < len(questions) - 1 else "아래 결론으로"
+                body.append(_text(content_x, y + 17, f"↓ {nxt}", 14, MUTED, 600))
+                y += 24 + 6
+            else:
+                if key == "yes":
+                    tcolor, tfill, tline = GREEN, GREEN_SOFT, GREEN_LINE
+                else:
+                    tcolor, tfill, tline = AMBER, AMBER_SOFT, AMBER_LINE
+                tlines = wrap_text(br["text"], content_w - 20, 14)
+                b_h = 8 + 20 + max(1, len(tlines)) * 19 + 6
+                body.append(_rect(badge_x, y, badge_col_w, 24, rx=12, fill=tfill, stroke=tline, sw=1))
+                body.append(_text(badge_x + badge_col_w / 2, y + 17, badge_text, 13, tcolor, 700, anchor="middle"))
+                body.append(_rect(content_x, y, content_w, b_h, rx=10, fill=tfill, stroke=tline, sw=1))
+                body.append(_text(content_x + 10, y + 8 + 15, br["label"], 15, tcolor, 700))
+                for li, line in enumerate(tlines):
+                    body.append(_text(content_x + 10, y + 8 + 20 + 15 + li * 19, line, 14, INK2, 500))
+                y += b_h + 6
+        y += 4
+
+    res = spec["result"]
+    rlines = wrap_text(res["text"], box_w - 28, 15, bold=True)
+    res_h = 12 + 20 + max(1, len(rlines)) * 21 + 10
+    body.append(_rect(box_x, y, box_w, res_h, rx=12, fill=ACCENT))
+    body.append(_text(box_x + 14, y + 12 + 15, res["label"], 13, "#dbeafe", 700))
+    for li, line in enumerate(rlines):
+        body.append(_text(box_x + 14, y + 12 + 20 + 16 + li * 21, line, 15, "#ffffff", 700))
+    y += res_h + PAD
+    height = int(y)
+    aria = f"{title} 예/아니요 판정 흐름도"
+    return "".join(body), aria, height
+
+
+def _render_timeline(spec: dict) -> tuple[str, str, int]:
+    """기간 타임라인 — 왼쪽 세로 레일 + 점, 오른쪽에 시기·내용·설명을 세로로 쌓는다(모바일 우선)."""
+    items = spec["items"]
+    highlight = spec.get("highlight")
+    title = spec["title"]
+    title_svg, y = _draw_title(title, PAD)
+    body = list(title_svg)
+    y += 12
+
+    rail_x = 24
+    content_x = 44
+    content_w = W - PAD - content_x  # 306
+
+    rows = []
+    for it in items:
+        when_w = text_width(it["when"], 15, bold=True)
+        first_avail = content_w - when_w - 8
+        lab_lines = wrap_text(it["label"], first_avail if first_avail >= 80 else content_w, 15, bold=True)
+        desc_lines = wrap_text(it.get("desc", ""), content_w, 14) if it.get("desc") else []
+        row_h = 4 + max(1, len(lab_lines)) * 22 + len(desc_lines) * 20 + 12
+        rows.append({"when_w": when_w, "lab_lines": lab_lines, "desc_lines": desc_lines, "row_h": row_h})
+
+    top = y
+    for i, row in enumerate(rows):
+        if highlight == i:
+            body.append(_rect(PAD, top - 2, W - 2 * PAD, row["row_h"] - 2, rx=10, fill=ACCENT_SOFT))
+        top += row["row_h"]
+
+    dot_ys = []
+    top = y
+    for row in rows:
+        dot_ys.append(top + 4 + 9)
+        top += row["row_h"]
+    body.append(_line(rail_x, dot_ys[0], rail_x, dot_ys[-1], LINE_STRONG, 2))
+
+    top = y
+    for i, (it, row) in enumerate(zip(items, rows)):
+        hl = highlight == i
+        body.append(f'<circle cx="{rail_x}" cy="{round(dot_ys[i], 1)}" r="{8 if hl else 6}" '
+                    f'fill="{ACCENT if hl else BLUE_LIGHT}"/>')
+        body.append(_text(content_x, top + 20, it["when"], 15, ACCENT_STRONG if hl else ACCENT, 700))
+        lx = content_x + row["when_w"] + 8
+        lab_lines = row["lab_lines"]
+        if lab_lines:
+            body.append(_text(lx, top + 20, lab_lines[0], 15, INK, 700))
+        cy = top + 20
+        for extra in lab_lines[1:]:
+            cy += 22
+            body.append(_text(content_x, cy, extra, 15, INK, 700))
+        cy += 20
+        for dline in row["desc_lines"]:
+            body.append(_text(content_x, cy, dline, 14, INK2, 400))
+            cy += 20
+        top += row["row_h"]
+
+    height = top + PAD - 4
+    aria = f"{title} 기간 타임라인"
+    return "".join(body), aria, height
+
+
 _RENDERERS = {
     "bar_compare": _render_bar_compare,
     "vertical_bars": _render_vertical_bars,
     "steps_flow": _render_steps_flow,
     "breakdown": _render_breakdown,
+    "decision_flow": _render_decision_flow,
+    "timeline": _render_timeline,
 }
 
 
@@ -611,8 +845,12 @@ def render_svg(spec: dict) -> str:
     return _svg(height, title, aria, body)
 
 
-def figure_html(spec: dict) -> str:
-    """검증·렌더링을 마친 <figure class="visual-figure"> 조각. 실패하면 빈 문자열."""
+def figure_html(spec: dict, secondary: bool = False) -> str:
+    """검증·렌더링을 마친 <figure class="visual-figure"> 조각. 실패하면 빈 문자열.
+
+    secondary=True 이면 글의 두 번째(보조) 도식으로, class에 visual-figure-secondary를 덧붙여
+    기존 첫 번째 도식과 구분한다(기존 primary 도식 셀렉터·테스트와 충돌하지 않게).
+    """
     clean, errors = validate_visual(spec)
     if not clean:
         print(f"[visuals] 스펙 무효: {'; '.join(errors)}", file=sys.stderr)
@@ -620,13 +858,20 @@ def figure_html(spec: dict) -> str:
     svg = render_svg(clean)
     caption = clean.get("caption", "")
     cap = f"<figcaption>{html.escape(caption, quote=False)}</figcaption>" if caption else ""
+    if secondary:
+        return (f'<figure class="visual-figure visual-figure-secondary" data-visual="{_attr(clean["type"])}" '
+                f'data-role="secondary">{svg}{cap}</figure>')
     return f'<figure class="visual-figure" data-visual="{_attr(clean["type"])}">{svg}{cap}</figure>'
 
 
 # ── 본문과의 숫자 일치 검사 ─────────────────────────────────────────
 
 _NUM_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
-_FIGURE_RE = re.compile(r'\n?<figure class="visual-figure"[\s\S]*?</figure>\s*')
+# 모든 도식(기본 + 보조)
+_ANY_FIGURE_RE = re.compile(r'\n?<figure class="visual-figure[^>]*>[\s\S]*?</figure>\s*')
+# 기본 도식만 (class="visual-figure" 와 바로 닫는 따옴표)
+_PRIMARY_FIGURE_RE = re.compile(r'\n?<figure class="visual-figure" [^>]*>[\s\S]*?</figure>\s*')
+_FIGURE_RE = _ANY_FIGURE_RE
 
 
 def _spec_texts(spec: dict) -> list[str]:
@@ -645,6 +890,20 @@ def _spec_texts(spec: dict) -> list[str]:
             out.extend([row.get("label", ""), row.get("value", "")])
         res = spec.get("result") or {}
         out.extend([res.get("label", ""), res.get("value", "")])
+    elif vtype == "decision_flow":
+        out.extend([spec.get("title", ""), spec.get("caption", "")])
+        for q in spec.get("questions", []):
+            out.append(q.get("q", ""))
+            for key in ("yes", "no"):
+                br = q.get(key)
+                if isinstance(br, dict):
+                    out.extend([br.get("label", ""), br.get("text", "")])
+        res = spec.get("result") or {}
+        out.extend([res.get("label", ""), res.get("text", "")])
+    elif vtype == "timeline":
+        out.extend([spec.get("title", ""), spec.get("caption", "")])
+        for it in spec.get("items", []):
+            out.extend([it.get("when", ""), it.get("label", ""), it.get("desc", "")])
     return [s for s in out if s]
 
 
@@ -671,11 +930,13 @@ def check_numbers(spec: dict, plain_body: str) -> list[str]:
 
 
 def strip_figures(body_html: str) -> str:
-    return _FIGURE_RE.sub("", body_html or "")
+    """기본·보조 도식을 모두 제거한다(텍스트 추출·숫자 대조용)."""
+    return _ANY_FIGURE_RE.sub("", body_html or "")
 
 
 def remove_figures(body_html: str) -> str:
-    return _FIGURE_RE.sub("", body_html or "").strip()
+    """기본 도식만 제거한다(보조 도식은 그대로 둔다 — apply_visuals 재삽입용)."""
+    return _PRIMARY_FIGURE_RE.sub("", body_html or "").strip()
 
 
 def insert_figure_after_lead(body_html: str, figure: str) -> str:

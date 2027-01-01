@@ -424,6 +424,23 @@ def render_post_page(post: dict, body_html: str, faq: list[dict]) -> str:
     calc = CALCULATORS.get(post.get("calculator", ""), CALCULATORS["car-tax"])
     canonical = f"{BASE_URL}/posts/{slug}.html"
 
+    # 대표 OG 이미지(assets/og/{slug}.png)가 실제로 있을 때만 메타 태그를 붙인다.
+    # (Pillow·한글 폰트가 없는 CI 환경에서 이미지 없이 깨진 og:image 를 가리키지 않도록)
+    og_file = ROOT / "assets" / "og" / f"{slug}.png"
+    og_meta = ""
+    if og_file.exists():
+        og_url = f"{BASE_URL}/assets/og/{slug}.png"
+        og_meta = (
+            f'  <meta property="og:image" content="{og_url}">\n'
+            '  <meta property="og:image:width" content="1200">\n'
+            '  <meta property="og:image:height" content="630">\n'
+            f'  <meta property="og:image:alt" content="{html.escape(title, quote=True)}">\n'
+            '  <meta name="twitter:card" content="summary_large_image">\n'
+            f'  <meta name="twitter:title" content="{html.escape(title, quote=True)}">\n'
+            f'  <meta name="twitter:description" content="{html.escape(summary, quote=True)}">\n'
+            f'  <meta name="twitter:image" content="{og_url}">'
+        )
+
     article_ld = {
         "@context": "https://schema.org",
         "@type": "Article",
@@ -485,10 +502,12 @@ def render_post_page(post: dict, body_html: str, faq: list[dict]) -> str:
   <meta property="og:description" content="{html.escape(summary, quote=True)}">
   <meta property="og:url" content="{canonical}">
   <meta property="og:locale" content="ko_KR">
+{og_meta}
   <meta property="article:published_time" content="{date_iso}">
   <meta property="article:section" content="{html.escape(category, quote=True)}">
   <meta name="theme-color" content="#2563eb">
   <link rel="stylesheet" href="../assets/style.css">
+  <script defer src="../assets/calculators.js"></script>
   <link rel="alternate" type="application/rss+xml" title="{SITE_NAME} 가이드" href="../feed.xml">
 {ld_html}
   {adsense_block()}

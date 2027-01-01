@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import site_lib as lib  # noqa: E402
 import visuals  # noqa: E402
+import upgrades  # noqa: E402
 
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = os.environ.get("ANTHROPIC_VERSION", "2026-10-21")
@@ -291,16 +292,26 @@ def build_write_prompt(topic: dict, facts: str, recent_titles: list[str]) -> str
    - 단계 흐름도: {{"type":"steps_flow","title":"제목","caption":"캡션","steps":[{{"title":"단계명","desc":"1~2문장 설명"}}]}}  (steps 2~6개, title ≤24자, desc ≤120자)
    - 계산 분해: {{"type":"breakdown","title":"제목","caption":"캡션","expression":"연세액 × 334/365 × 5%","rows":[{{"label":"항목","value":"금액","tone":"plain"}}],"result":{{"label":"최종 라벨","value":"금액"}}}}  (rows 1~6개, label ≤34자, value ≤18자, tone은 plain/save/total, expression·result 생략 가능)
    title은 60자 이하, caption은 240자 이하.
+14. tldr(선택 — 본문 맨 위 '3초 요약' 핵심 결론 카드로 자동 표시): HTML·SVG 없이 아래 구조화 JSON 객체 하나만 "tldr" 필드에 넣으세요. 없거나 형식이 틀리면 카드 없이 그대로 발행됩니다.
+   - {{"points": ["결론 2~3줄(각 ≤130자)"], "stats": [{{"label": "지표명 ≤20자", "value": "핵심 숫자 ≤20자"}}]}}
+   - points 2~3개, stats 2~3개. 여기의 모든 숫자는 body_html 본문에 실제로 쓴 숫자와 100% 같아야 합니다(본문에 없는 숫자 금지).
+15. myths(선택 — 'OX 착각 vs 사실' 카드): {{"myth": "흔한 착각 1문장(≤130자)", "fact": "본문 근거의 사실 1~2문장(≤160자)"}} 1~2개 배열을 "myths" 필드에 넣으세요. 본문에 있는 내용·숫자만 쓰세요.
+16. calculator(선택 — 글 중간에 들어갈 인라인 미니 계산기 종류): "car-tax"(자동차세 연납), "acquisition"(취득세), "installment"(할부) 중 글 주제에 가장 맞는 것 하나를 문자열로 "calculator" 필드에 넣으세요. 빼거나 틀리면 주제·제목·키워드로 자동 선택됩니다.
+17. secondary_visual(선택 — 글의 두 번째 보조 도식): 아래 두 유형 중 어울리는 것 하나만 "secondary_visual" 필드에 넣으세요. 어울리지 않으면 생략하세요(글당 도식은 최대 2개). 도식에 쓰는 숫자·표현은 body_html에 실제로 쓴 값과 100% 같아야 합니다(도식에만 있는 새 숫자 금지, 꺾쇠 < > 금지).
+   - 예/아니요 판정 플로우: {{"type":"decision_flow","title":"제목","caption":"캡션","questions":[{{"q":"짧은 질문(≤70자)","yes":{{"label":"결론(≤18자)","text":"설명(≤80자)"}},"no":"next"}}],"result":{{"label":"최종 결론(≤18자)","text":"설명(≤80자)"}}}}
+     * questions 2~3개. 각 질문의 yes/no는 'next'(다음 질문, 마지막 질문 다음은 result) 또는 {{"label","text"}} 결론. 질문마다 yes/no 중 하나는 반드시 결론이어야 하고, 마지막 질문의 yes 또는 no 중 하나는 'next'여야 result로 이어집니다. 모든 질문은 예/아니요로 답할 수 있는 짧은 판단 질문으로 쓰세요.
+   - 기간 타임라인: {{"type":"timeline","title":"제목","caption":"캡션","highlight":0,"items":[{{"when":"1월","label":"1월 16일~2월 1일","desc":"짧은 설명(≤70자)"}}]}}
+     * items 2~6개, when ≤12자, label ≤34자, desc 생략 가능(≤70자), highlight 생략 가능(강조할 항목 index).
 
 [제출 전 자가 점검]
 - 공백·태그 제외 본문이 {TARGET_MIN_CHARS:,}~{TARGET_MAX_CHARS:,}자인가? (최소 {MIN_CHARS:,}자)
 - brief의 핵심 항목이 모두 들어갔는가?
 - 모든 숫자가 시트와 일치하거나 시트 공식대로 산술이 맞는가? 틀린 세율·기한·계산이 없는가?
 - h2 4~5개, 표/목록 1개 이상, 계산기 링크 1회, 끝에 면책 문단 없음, 과장·광고 없음.
-- visual을 넣었다면 도식의 모든 숫자가 본문에 쓴 숫자와 같은가?
+- visual·secondary_visual·tldr·myths를 넣었다면 그 안의 모든 숫자가 본문에 쓴 숫자와 같은가?
 
 [출력 형식 — JSON 객체 하나만]
-{{"title": "...", "summary": "...", "category": "{category}", "tags": ["..."], "body_html": "...", "faq": [{{"q": "...", "a": "..."}}], "visual": {{...}}}}"""
+{{"title": "...", "summary": "...", "category": "{category}", "tags": ["..."], "body_html": "...", "faq": [{{"q": "...", "a": "..."}}], "visual": {{...}}, "tldr": {{...}}, "myths": [{{...}}], "calculator": "car-tax", "secondary_visual": {{...}}}}"""
 
 
 def build_qa_prompt(cand: dict, body_html: str, char_count: int, facts: str,
@@ -321,6 +332,11 @@ def build_qa_prompt(cand: dict, body_html: str, char_count: int, facts: str,
 태그: {", ".join(cand.get('tags') or []) if isinstance(cand.get('tags'), list) else cand.get('tags', '')}
 본문 분량(공백·태그 제외): {char_count}자
 HTML 정리 과정에서 제거된 태그: {removed}
+
+참고: 아래 '자동 삽입 예정 카드·도식'은 시스템이 별도로 검증해 본문 숫자와 맞지 않으면 자동으로 빼고 발행합니다. 분량(char_count)과 아래 판정 항목에는 포함하지 말아 주세요.
+자동 삽입 예정 핵심 결론 카드(tldr): {json.dumps(cand.get('tldr_spec'), ensure_ascii=False) if cand.get('tldr_spec') else '(없음)'}
+자동 삽입 예정 OX 카드(myths): {json.dumps(cand.get('myths_spec'), ensure_ascii=False) if cand.get('myths_spec') else '(없음)'}
+자동 삽입 예정 보조 도식(secondary_visual): {json.dumps(cand.get('secondary_visual_spec'), ensure_ascii=False) if cand.get('secondary_visual_spec') else '(없음)'}
 
 본문 HTML:
 {body_html}
@@ -602,6 +618,23 @@ def validate_candidate(cand, topic: dict, posts: list[dict]) -> tuple[dict | Non
     if cand.get("visual") is not None:
         visual_spec, visual_issues = visuals.validate_visual(cand.get("visual"))
 
+    # 업그레이드 선택 필드 — 형식이 틀려도 발행을 막지 않고 그 요소만 빼고 진행한다.
+    tldr_spec, tldr_issues = (None, [])
+    if cand.get("tldr") is not None:
+        tldr_spec, tldr_issues = upgrades.validate_tldr(cand.get("tldr"))
+    myths_spec, myths_issues = (None, [])
+    if cand.get("myths") is not None:
+        myths_spec, myths_issues = upgrades.validate_myths(cand.get("myths"))
+    calc_spec, calc_issues = (None, [])
+    if cand.get("calculator") is not None:
+        calc_spec, calc_issues = upgrades.validate_calculator(cand.get("calculator"))
+    secondary_spec, secondary_issues = (None, [])
+    if cand.get("secondary_visual") is not None:
+        secondary_spec, secondary_issues = visuals.validate_visual(cand.get("secondary_visual"))
+        if secondary_spec and secondary_spec["type"] not in visuals.SECONDARY_VISUAL_TYPES:
+            secondary_issues = [f"secondary_visual.type은 {', '.join(visuals.SECONDARY_VISUAL_TYPES)} 중 하나여야 합니다: {secondary_spec['type']}"]
+            secondary_spec = None
+
     body_html, removed = lib.sanitize_html(body_raw)
     if not body_html:
         issues.append("정리 후 본문이 비어 있습니다")
@@ -637,6 +670,14 @@ def validate_candidate(cand, topic: dict, posts: list[dict]) -> tuple[dict | Non
         "removed_tags": removed,
         "visual_spec": visual_spec,
         "visual_issues": visual_issues,
+        "tldr_spec": tldr_spec,
+        "tldr_issues": tldr_issues,
+        "myths_spec": myths_spec,
+        "myths_issues": myths_issues,
+        "calculator_spec": calc_spec,
+        "calculator_issues": calc_issues,
+        "secondary_visual_spec": secondary_spec,
+        "secondary_visual_issues": secondary_issues,
     }
     return cleaned, issues
 
@@ -690,6 +731,15 @@ def compose_visual(body_html: str, visual_spec: dict | None) -> tuple[str, str]:
     return visuals.insert_figure_after_lead(body_html, figure), used
 
 
+def compose_upgraded_post(body_html: str, cand: dict, topic: dict) -> tuple[str, list[str]]:
+    """도식(기본·보조) + 핵심 결론·OX 카드·인라인 계산기를 본문에 결정론적으로 붙인다."""
+    body, visual_used = compose_visual(body_html, cand.get("visual_spec"))
+    print(f"[visual] 사용된 도식: {visual_used}")
+    body, upgrade_used = upgrades.compose_upgrades(body, cand, topic)
+    print(f"[upgrades] 삽입된 컴포넌트: {', '.join(upgrade_used) if upgrade_used else 'none'}")
+    return body, upgrade_used
+
+
 def publish(topic: dict, cand: dict, qa: dict, model: str, body_html: str | None = None) -> dict:
     now = datetime.now(lib.KST)
     slug = topic["slug"]
@@ -707,6 +757,17 @@ def publish(topic: dict, cand: dict, qa: dict, model: str, body_html: str | None
         "char_count": cand["char_count"],
         "qa_score": qa.get("score"),
     }
+    # OG 이미지용 핵심 숫자 배지 — 핵심 결론 카드(tldr)의 첫 stat 에서 가져온다.
+    badge = upgrades.tldr_badge(cand.get("tldr_spec"))
+    if badge:
+        post["og_badge"] = badge
+    # 메타 태그는 OG PNG 가 있을 때만 붙으므로, 페이지를 그리기 전에 이미지를 먼저 만든다.
+    # (Pillow·한글 폰트가 없으면 조용히 건너뜀 — 발행은 그대로 진행)
+    try:
+        import og
+        og.ensure_post_image(post)
+    except Exception as e:  # pragma: no cover - 방어적
+        print(f"[og] OG 이미지 생성을 건너뜁니다: {e}", file=sys.stderr)
     page_html = lib.render_post_page(post, body_html or cand["body_html"], cand["faq"])
     posts_dir = lib.POSTS_DIR
     posts_dir.mkdir(parents=True, exist_ok=True)
@@ -869,8 +930,11 @@ def main(argv=None) -> int:
     print(f"[ok] QA 통과 — 제목: {cand['title']} ({cand['char_count']}자, score {score_num})")
     if cand.get("visual_issues"):
         print(f"[visual] LLM 도식 스펙 무효(자동 도식으로 폴백): {'; '.join(cand['visual_issues'])}")
-    body_final, visual_used = compose_visual(cand["body_html"], cand.get("visual_spec"))
-    print(f"[visual] 사용된 도식: {visual_used}")
+    for key, label in (("tldr_issues", "tldr"), ("myths_issues", "myths"),
+                       ("calculator_issues", "calculator"), ("secondary_visual_issues", "secondary_visual")):
+        if cand.get(key):
+            print(f"[upgrades] LLM {label} 스펙 무효(해당 요소는 건너뜀/자동 대체): {'; '.join(cand[key])}")
+    body_final, _upgrade_used = compose_upgraded_post(cand["body_html"], cand, topic)
     if args.dry_run:
         print("[dry-run] 파일을 저장하지 않았습니다.")
         print(json.dumps({k: v for k, v in cand.items() if k != "body_html"}, ensure_ascii=False, indent=2))
