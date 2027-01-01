@@ -150,7 +150,7 @@
     commercial: { rate: 0.05, label: '비영업용 승합·화물차 (5%)' }
   };
 
-  var EV_REDUCTION_2027 = 900000;   /* 2026-12-29 국회 본회의 통과 개정안(공포 전) */
+  var EV_REDUCTION_2027 = 900000;   /* 2026-12-31 공포·2027-01-01 시행 확정(법률 제22178호) */
   var HYDROGEN_REDUCTION = 1400000; /* 2027-12-31까지 */
   var COMPACT_REDUCTION = 750000;   /* 2027-12-31까지 */
 
@@ -186,7 +186,7 @@
     } else if (eco === 'ev') {
       reduction = Math.min(EV_REDUCTION_2027, acqTax);
       reductionLabel = '전기차 취득세 감면 (2027년 90만원 한도)';
-      notes.push('전기차 취득세 감면 90만원 한도는 2026년 12월 29일 국회 본회의를 통과한 개정안 기준입니다(공포 전). 공포되지 않으면 2027년 1월 1일 취득분부터 감면이 없습니다.');
+      notes.push('전기차 취득세 감면 90만원 한도는 2026년 12월 31일 공포되어 2027년 1월 1일부터 시행 확정되었습니다(법률 제22178호, 2028~2029년 70만원).');
     } else if (eco === 'hydrogen') {
       reduction = Math.min(HYDROGEN_REDUCTION, acqTax);
       reductionLabel = '수소전기차 취득세 감면 (140만원 한도, 2027년 12월 31일까지)';
