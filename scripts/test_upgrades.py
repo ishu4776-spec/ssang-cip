@@ -505,9 +505,15 @@ class ExistingPostsUpgradeTests(unittest.TestCase):
 
     def test_ten_posts_covered(self):
         self.assertEqual(len(self.specs), 10)
-        self.assertEqual(len(self.posts), 10)
+        self.assertGreaterEqual(len(self.posts), 10)
+        post_stems = {p.stem for p in self.posts}
+        for slug in self.specs:
+            self.assertIn(slug, post_stems, slug)
         for p in self.posts:
-            self.assertIn(p.stem, self.specs, p.name)
+            t = p.read_text(encoding="utf-8")
+            self.assertEqual(t.count("<!-- UPGRADE:TLDR:START -->"), 1, p.name)
+            self.assertEqual(t.count("<!-- UPGRADE:OX:START -->"), 1, p.name)
+            self.assertEqual(t.count("<!-- UPGRADE:CALC:START -->"), 1, p.name)
 
     def test_each_post_has_exactly_one_tldr_ox_calc(self):
         for slug in self.specs:
@@ -608,7 +614,7 @@ class ExistingPostsUpgradeTests(unittest.TestCase):
 class OgImageTests(unittest.TestCase):
     def test_all_ten_og_pngs_exist_and_are_1200x630(self):
         posts = lib.load_posts()
-        self.assertEqual(len(posts), 10)
+        self.assertGreaterEqual(len(posts), 10)
         try:
             from PIL import Image
             has_pil = True

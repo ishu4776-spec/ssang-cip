@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2027-01-02T13:52:05+09:00",
+  "updated_at": "2027-01-02T21:15:00+09:00",
   "posts": [
     {
       "slug": "car-tax-under-100000-june",
@@ -22,9 +22,10 @@
       "char_count": 1677,
       "qa_score": 90,
       "og_badge": {
-        "label": "6월 연납 기간",
-        "value": "6/16~6/30"
-      }
+        "label": "판정 기준",
+        "value": "본세 10만원 이하"
+      },
+      "updated_at": "2027-01-02T21:15:00+09:00"
     },
     {
       "slug": "car-tax-prepay-deadline-feb-1-2027",
@@ -47,8 +48,9 @@
       "qa_score": 90,
       "og_badge": {
         "label": "1월 연납 공제율",
-        "value": "약 4.575%"
-      }
+        "value": "약 4.58%"
+      },
+      "updated_at": "2027-01-02T21:15:00+09:00"
     },
     {
       "slug": "wetax-car-tax-prepay-howto",

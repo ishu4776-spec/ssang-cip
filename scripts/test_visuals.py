@@ -476,9 +476,13 @@ class ExistingPostsTests(unittest.TestCase):
 
     def test_ten_posts_covered(self):
         self.assertEqual(len(self.specs), 10)
-        self.assertEqual(len(self.posts), 10)
+        self.assertGreaterEqual(len(self.posts), 10)
+        post_stems = {p.stem for p in self.posts}
+        for slug in self.specs:
+            self.assertIn(slug, post_stems, f"{slug} 글 파일 누락")
         for p in self.posts:
-            self.assertIn(p.stem, self.specs, f"{p.stem} 스펙 누락")
+            html_text = p.read_text(encoding="utf-8")
+            self.assertGreaterEqual(html_text.count('<figure class="visual-figure"'), 1, f"{p.stem} 도식 누락")
 
     def test_each_post_has_exactly_one_valid_figure(self):
         for slug, entry in self.specs.items():
