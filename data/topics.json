@@ -205,7 +205,10 @@
         "자동차세 6월 일시납"
       ],
       "brief": "지방세법 제128조 제4항에 따라 연세액이 10만원 이하이면 제1기분 부과 시 전액 부과될 수 있고 제2기분 상당액에 공제가 적용되는 구조를 설명. 전기차·경차 예시.",
-      "published": false
+      "published": true,
+      "status": "published",
+      "published_at": "2027-01-02T13:52:05+09:00",
+      "post_slug": "car-tax-under-100000-june"
     },
     {
       "id": "t13",
